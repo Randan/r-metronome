@@ -4,7 +4,7 @@ import RMetronomeCore
 
 @Observable
 @MainActor
-final class MetronomeViewModel {
+final class MetronomeViewModel: ObservableObject {
     var bpm: Double = 120
     var beatsPerMeasure: Int = 4
     var beatUnit: Int = 4
@@ -30,7 +30,29 @@ final class MetronomeViewModel {
     var automaticLatencyCompensation = true
     var manualLatencyCompensationMilliseconds: Double = 0
     var isPlaying = false
-    var status = "Ready"
+    var status = ""
+    var showPendulumSection = true
+    var showPatternSection = true
+    var showPracticeSection = true
+    var showMixerSection = true
+    var showOutputSection = true
+    var selectedTheme: AppTheme = .system {
+        didSet {
+            saveSettings()
+        }
+    }
+    var selectedLanguage: AppLanguage = .system {
+        didSet {
+            L.use(selectedLanguage)
+            refreshLocalizedStatus()
+            objectWillChange.send()
+            saveSettings()
+        }
+    }
+
+    var currentLocale: Locale {
+        selectedLanguage.locale
+    }
 
     private let transport = MetronomeTransport()
     private var tapTimes: [Date] = []
@@ -38,6 +60,8 @@ final class MetronomeViewModel {
 
     init() {
         loadSettings()
+        L.use(selectedLanguage)
+        status = L.ready
     }
 
     deinit {
@@ -59,17 +83,17 @@ final class MetronomeViewModel {
             saveSettings()
             try transport.start(state: try makeState(isPlaying: true))
             isPlaying = true
-            status = "Playing \(Int(bpm)) BPM"
+            status = L.playingBPM(Int(bpm))
         } catch {
             isPlaying = false
-            status = "Audio error: \(error.localizedDescription)"
+            status = L.audioError(error.localizedDescription)
         }
     }
 
     func stop() {
         transport.stop()
         isPlaying = false
-        status = "Stopped"
+        status = L.stopped
     }
 
     func applyChangedTiming() {
@@ -77,9 +101,9 @@ final class MetronomeViewModel {
         guard isPlaying else { return }
         do {
             transport.update(state: try makeState(isPlaying: true))
-            status = "Playing \(Int(bpm)) BPM"
+            status = L.playingBPM(Int(bpm))
         } catch {
-            status = "Pattern error: \(error.localizedDescription)"
+            status = L.patternError(error.localizedDescription)
         }
     }
 
@@ -87,8 +111,15 @@ final class MetronomeViewModel {
         saveSettings()
     }
 
+    func refreshSystemLanguageIfNeeded() {
+        guard selectedLanguage == .system else { return }
+        L.use(.system)
+        refreshLocalizedStatus()
+        objectWillChange.send()
+    }
+
     func applyGroupingText() {
-        if let grouping = try? Pattern.parseGrouping(groupingText), !grouping.isEmpty {
+        if let grouping = try? RMetronomeCore.Pattern.parseGrouping(groupingText), !grouping.isEmpty {
             beatsPerMeasure = grouping.reduce(0, +)
             patternText = ""
         }
@@ -96,7 +127,7 @@ final class MetronomeViewModel {
     }
 
     func applyPatternText() {
-        if let pattern = try? Pattern.parseBeatGrid(patternText) {
+        if let pattern = try? RMetronomeCore.Pattern.parseBeatGrid(patternText) {
             beatsPerMeasure = pattern.beats.count
             groupingText = ""
         }
@@ -135,7 +166,7 @@ final class MetronomeViewModel {
         tapTimes = tapTimes.suffix(6)
 
         guard tapTimes.count >= 2 else {
-            status = "Tap again"
+            status = L.tapAgain
             return
         }
 
@@ -166,7 +197,7 @@ final class MetronomeViewModel {
             }
         } catch {
             outputDevices = []
-            status = "Device query failed"
+            status = L.deviceQueryFailed
         }
     }
 
@@ -180,6 +211,7 @@ final class MetronomeViewModel {
     }
 
     var effectiveLatencyCompensationMilliseconds: Double {
+        guard showOutputSection else { return 0 }
         if automaticLatencyCompensation {
             return automaticLatencyCompensationMilliseconds
         }
@@ -201,11 +233,11 @@ final class MetronomeViewModel {
     }
 
     var selectedDeviceLatencySummary: String {
-        guard let selectedDevice else { return "System default output" }
+        guard let selectedDevice else { return L.systemDefaultOutput }
 
-        let reported = selectedDevice.reportedLatencyMilliseconds.map { "\(Int($0.rounded())) ms reported" } ?? "latency unknown"
-        let transport = selectedDevice.isWireless ? "wireless" : selectedDevice.transportTypeName
-        return "\(transport), \(reported)"
+        let reported = selectedDevice.reportedLatencyMilliseconds.map { L.reportedMilliseconds(Int($0.rounded())) } ?? L.latencyUnknown
+        let transport = selectedDevice.isWireless ? L.wireless : selectedDevice.transportTypeName
+        return L.transportLatencySummary(transport, reported)
     }
 
     var polyrhythmDisplayBPM: Double {
@@ -226,7 +258,7 @@ final class MetronomeViewModel {
             bpm: bpm,
             beatPosition: 0,
             measurePosition: 0,
-            polyrhythmBeatPosition: polyrhythmEnabled ? 0 : nil
+            polyrhythmBeatPosition: showPracticeSection && polyrhythmEnabled ? 0 : nil
         )
     }
 
@@ -249,10 +281,20 @@ final class MetronomeViewModel {
         saveSettings()
     }
 
+    func applySectionVisibilityChange() {
+        saveSettings()
+        guard isPlaying else { return }
+        applyChangedTiming()
+    }
+
     private func applyChangedOutput() {
         saveSettings()
         guard isPlaying else { return }
         start()
+    }
+
+    func localizedDeviceName(_ name: String, channels: Int) -> String {
+        L.deviceNameWithChannels(name, channels: channels)
     }
 
     private func loadSettings() {
@@ -286,6 +328,13 @@ final class MetronomeViewModel {
         pendulumMode = settings.pendulumMode ?? .swing
         automaticLatencyCompensation = settings.automaticLatencyCompensation ?? true
         manualLatencyCompensationMilliseconds = settings.manualLatencyCompensationMilliseconds ?? 0
+        showPendulumSection = settings.showPendulumSection ?? true
+        showPatternSection = settings.showPatternSection ?? true
+        showPracticeSection = settings.showPracticeSection ?? true
+        showMixerSection = settings.showMixerSection ?? true
+        showOutputSection = settings.showOutputSection ?? true
+        selectedTheme = settings.selectedTheme ?? .system
+        selectedLanguage = settings.selectedLanguage ?? .system
     }
 
     private func saveSettings() {
@@ -312,7 +361,14 @@ final class MetronomeViewModel {
             selectedChannelPair: selectedChannelPair,
             pendulumMode: pendulumMode,
             automaticLatencyCompensation: automaticLatencyCompensation,
-            manualLatencyCompensationMilliseconds: manualLatencyCompensationMilliseconds
+            manualLatencyCompensationMilliseconds: manualLatencyCompensationMilliseconds,
+            selectedLanguage: selectedLanguage,
+            selectedTheme: selectedTheme,
+            showPendulumSection: showPendulumSection,
+            showPatternSection: showPatternSection,
+            showPracticeSection: showPracticeSection,
+            showMixerSection: showMixerSection,
+            showOutputSection: showOutputSection
         )
 
         if let data = try? JSONEncoder().encode(settings) {
@@ -320,94 +376,73 @@ final class MetronomeViewModel {
         }
     }
 
-    private func makePattern() throws -> Pattern {
+    private func makePattern() throws -> RMetronomeCore.Pattern {
         let trimmedPattern = patternText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedPattern.isEmpty {
-            return try Pattern.parseBeatGrid(trimmedPattern)
+            return try RMetronomeCore.Pattern.parseBeatGrid(trimmedPattern)
         }
 
         let trimmedGrouping = groupingText.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedGrouping.isEmpty {
-            return Pattern.regular(beatsPerMeasure: beatsPerMeasure)
+            return RMetronomeCore.Pattern.regular(beatsPerMeasure: beatsPerMeasure)
         }
-        return try Pattern.grouped(Pattern.parseGrouping(trimmedGrouping))
+        return try RMetronomeCore.Pattern.grouped(RMetronomeCore.Pattern.parseGrouping(trimmedGrouping))
     }
 
     private func makeState(isPlaying: Bool) throws -> MetronomeState {
         let pattern = try makePattern()
+        let effectivePattern: RMetronomeCore.Pattern
+        if showPatternSection {
+            effectivePattern = pattern
+        } else {
+            effectivePattern = RMetronomeCore.Pattern.regular(beatsPerMeasure: 4)
+        }
+
+        let effectiveSubdivision = showPatternSection ? subdivision : .none
+        let effectiveMuteTrainer = showPracticeSection && muteEveryOtherMeasure ? MuteTrainer.everyOtherMeasure : nil
+        let effectiveTempoRamp = showPracticeSection && tempoRampEnabled ? TempoRamp(
+            bpmStep: rampStep,
+            everyMeasures: rampEveryMeasures,
+            maximumBPM: rampMaximumBPM
+        ) : nil
+        let effectivePolyrhythm = showPracticeSection && polyrhythmEnabled ? PolyrhythmSettings.overPrimaryMeasure(beats: polyrhythmBeats) : nil
+        let effectiveLayerGains = showMixerSection ? LayerGains(
+            accent: Float(accentGain),
+            normal: Float(normalGain),
+            subdivision: Float(subdivisionGain),
+            polyrhythm: Float(polyrhythmGain)
+        ) : LayerGains(
+            accent: 1.0,
+            normal: 0.8,
+            subdivision: 0.6,
+            polyrhythm: 0.7
+        )
+        let effectiveOutputSelection = showOutputSection ? AudioOutputSelection(
+            deviceID: selectedOutputDeviceID,
+            channelPair: selectedChannelPair
+        ) : AudioOutputSelection(deviceID: nil, channelPair: .stereoMain)
+
         return MetronomeState(
             bpm: bpm,
-            timeSignature: TimeSignature(beatsPerMeasure: pattern.beats.count, beatUnit: beatUnit),
-            pattern: pattern,
-            subdivision: subdivision,
-            muteTrainer: muteEveryOtherMeasure ? .everyOtherMeasure : nil,
-            tempoRamp: tempoRampEnabled ? TempoRamp(
-                bpmStep: rampStep,
-                everyMeasures: rampEveryMeasures,
-                maximumBPM: rampMaximumBPM
-            ) : nil,
-            polyrhythm: polyrhythmEnabled ? .overPrimaryMeasure(beats: polyrhythmBeats) : nil,
-            layerGains: LayerGains(
-                accent: Float(accentGain),
-                normal: Float(normalGain),
-                subdivision: Float(subdivisionGain),
-                polyrhythm: Float(polyrhythmGain)
-            ),
-            outputSelection: AudioOutputSelection(
-                deviceID: selectedOutputDeviceID,
-                channelPair: selectedChannelPair
-            ),
+            timeSignature: TimeSignature(beatsPerMeasure: effectivePattern.beats.count, beatUnit: showPatternSection ? beatUnit : 4),
+            pattern: effectivePattern,
+            subdivision: effectiveSubdivision,
+            muteTrainer: effectiveMuteTrainer,
+            tempoRamp: effectiveTempoRamp,
+            polyrhythm: effectivePolyrhythm,
+            layerGains: effectiveLayerGains,
+            outputSelection: effectiveOutputSelection,
             isPlaying: isPlaying
         )
     }
-}
 
-private struct AppSettings: Codable {
-    var bpm: Double
-    var beatsPerMeasure: Int
-    var beatUnit: Int
-    var groupingText: String
-    var patternText: String
-    var subdivision: Subdivision
-    var muteEveryOtherMeasure: Bool
-    var tempoRampEnabled: Bool
-    var rampStep: Double
-    var rampEveryMeasures: Int
-    var rampMaximumBPM: Double
-    var polyrhythmEnabled: Bool
-    var polyrhythmBPM: Double
-    var polyrhythmBeats: Int
-    var accentGain: Double
-    var normalGain: Double
-    var subdivisionGain: Double
-    var polyrhythmGain: Double
-    var selectedOutputDeviceID: UInt32?
-    var selectedChannelPair: ChannelPair?
-    var pendulumMode: PendulumMode?
-    var automaticLatencyCompensation: Bool?
-    var manualLatencyCompensationMilliseconds: Double?
-}
-
-enum PendulumMode: String, Codable, CaseIterable {
-    case swing
-    case blink
-    case clock
-
-    var title: String {
-        switch self {
-        case .swing:
-            "Swing"
-        case .blink:
-            "Blink"
-        case .clock:
-            "Clock"
+    private func refreshLocalizedStatus() {
+        if isPlaying {
+            status = L.playingBPM(Int(bpm))
+        } else if status.isEmpty || status == "Ready" || status == L.ready {
+            status = L.ready
+        } else {
+            status = L.stopped
         }
     }
-}
-
-struct AppPlaybackTiming: Equatable {
-    var bpm: Double
-    var beatPosition: Double
-    var measurePosition: Double
-    var polyrhythmBeatPosition: Double?
 }

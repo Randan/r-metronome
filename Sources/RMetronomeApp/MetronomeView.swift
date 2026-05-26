@@ -16,7 +16,12 @@ struct MetronomeView: View {
         case output
     }
 
-    @State private var viewModel = MetronomeViewModel()
+    private enum ActiveScreen {
+        case main
+        case settings
+    }
+
+    @StateObject private var viewModel = MetronomeViewModel()
     @State private var expandedSections: Set<CollapsibleSection> = [
         .pendulum,
         .pattern,
@@ -24,27 +29,19 @@ struct MetronomeView: View {
         .mixer,
         .output
     ]
+    @State private var activeScreen: ActiveScreen = .main
     @FocusState private var focusedField: FocusedField?
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-
-            ScrollView {
-                VStack(spacing: 16) {
-                    tempoPanel
-                    pendulumPanel
-                    patternPanel
-                    practicePanel
-                    mixerPanel
-                    outputPanel
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+            if activeScreen == .main {
+                mainScreen()
+            } else {
+                settingsScreen
             }
-
-            transportBar
         }
+        .frame(width: 640, height: windowHeight, alignment: .top)
+        .fixedSize(horizontal: true, vertical: true)
         .background(
             KeyboardAndFocusMonitor(
                 hasTextFocus: { focusedField != nil },
@@ -55,16 +52,20 @@ struct MetronomeView: View {
         .onTapGesture { clearFocus() }
         .background(Color(nsColor: .windowBackgroundColor))
         .tint(.appAccent)
+        .modifier(AppThemeModifier(theme: viewModel.selectedTheme))
         .onAppear {
             viewModel.refreshDevices()
             DispatchQueue.main.async { clearFocus() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
+            viewModel.refreshSystemLanguageIfNeeded()
         }
     }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("RMetronome")
+                Text(L.appName)
                     .font(.system(size: 26, weight: .semibold))
             }
 
@@ -82,14 +83,14 @@ struct MetronomeView: View {
             Circle()
                 .fill(viewModel.isPlaying ? Color.green : Color.secondary.opacity(0.45))
                 .frame(width: 10, height: 10)
-            Text(viewModel.isPlaying ? "Playing" : "Stopped")
+            Text(viewModel.isPlaying ? L.playing : L.stopped)
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.secondary)
         }
     }
 
     private var tempoPanel: some View {
-        section("Tempo") {
+        section(L.tempo) {
             TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { _ in
                 let timing = viewModel.currentPlaybackTiming()
 
@@ -102,14 +103,14 @@ struct MetronomeView: View {
                                 .frame(minWidth: 142, alignment: .leading)
 
                             if viewModel.tempoRampEnabled {
-                                Text("Practice \(Int(timing.bpm.rounded())) BPM")
+                                Text(L.practiceBPM(Int(timing.bpm.rounded())))
                                     .font(.callout.weight(.medium))
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
                             }
                         }
 
-                        Text("BPM")
+                        Text(L.bpm)
                             .font(.title3.weight(.medium))
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -123,7 +124,7 @@ struct MetronomeView: View {
 
                     HStack(spacing: 10) {
                         ForEach(MetronomePreset.allCases, id: \.rawValue) { preset in
-                            Button(preset.title) {
+                            Button(LocalizedStringKey(preset.title)) {
                                 viewModel.applyPreset(preset)
                             }
                         }
@@ -135,7 +136,7 @@ struct MetronomeView: View {
     }
 
     private var pendulumPanel: some View {
-        section("Pendulum", collapsible: .pendulum) {
+        section(L.pendulum) {
             VStack(spacing: 12) {
                 Picker("", selection: $viewModel.pendulumMode) {
                     ForEach(PendulumMode.allCases, id: \.rawValue) { mode in
@@ -153,7 +154,7 @@ struct MetronomeView: View {
                         timing: viewModel.currentPlaybackTiming(),
                         beatsPerMeasure: viewModel.beatsPerMeasure,
                         polyrhythmBeats: viewModel.polyrhythmBeats,
-                        showsPolyrhythm: viewModel.polyrhythmEnabled,
+                        showsPolyrhythm: viewModel.showPracticeSection && viewModel.polyrhythmEnabled,
                         isPlaying: viewModel.isPlaying
                     )
                     .frame(height: indicatorHeight)
@@ -166,7 +167,7 @@ struct MetronomeView: View {
     private var indicatorHeight: CGFloat {
         switch viewModel.pendulumMode {
         case .swing:
-            viewModel.polyrhythmEnabled ? 86 : 42
+            viewModel.showPracticeSection && viewModel.polyrhythmEnabled ? 86 : 42
         case .blink:
             80
         case .clock:
@@ -175,9 +176,9 @@ struct MetronomeView: View {
     }
 
     private var patternPanel: some View {
-        section("Pattern", collapsible: .pattern) {
+        section(L.pattern, collapsible: .pattern) {
             VStack(spacing: 12) {
-                controlRow("Meter") {
+                controlRow(L.meter) {
                     HStack(spacing: 12) {
                         Stepper(value: $viewModel.beatsPerMeasure, in: 1...16, step: 1) {
                             Text("\(viewModel.beatsPerMeasure)")
@@ -186,20 +187,21 @@ struct MetronomeView: View {
                         }
                         .onChange(of: viewModel.beatsPerMeasure) { _, _ in viewModel.applyChangedTiming() }
 
-                        Picker("", selection: $viewModel.beatUnit) {
-                            Text("2").tag(2)
-                            Text("4").tag(4)
-                            Text("8").tag(8)
-                            Text("16").tag(16)
+                        PopupSelector(
+                            selection: $viewModel.beatUnit,
+                            options: [2, 4, 8, 16],
+                            title: { "\($0)" }
+                        ) { title in
+                            Text(title)
+                                .monospacedDigit()
                         }
-                        .labelsHidden()
                         .frame(width: 88)
                         .onChange(of: viewModel.beatUnit) { _, _ in viewModel.applyChangedTiming() }
                     }
                 }
 
-                controlRow("Grouping") {
-                    TextField("3+2+2", text: $viewModel.groupingText)
+                controlRow(L.grouping) {
+                    TextField(L.groupingPlaceholder, text: $viewModel.groupingText)
                         .textFieldStyle(.roundedBorder)
                         .focused($focusedField, equals: .grouping)
                         .onSubmit { viewModel.applyGroupingText() }
@@ -209,8 +211,8 @@ struct MetronomeView: View {
                         }
                 }
 
-                controlRow("Grid") {
-                    TextField("A n n x", text: $viewModel.patternText)
+                controlRow(L.grid) {
+                    TextField(L.patternPlaceholder, text: $viewModel.patternText)
                         .textFieldStyle(.roundedBorder)
                         .focused($focusedField, equals: .pattern)
                         .onSubmit { viewModel.applyPatternText() }
@@ -220,12 +222,12 @@ struct MetronomeView: View {
                         }
                 }
 
-                controlRow("Subdivision") {
+                controlRow(L.subdivision) {
                     Picker("", selection: $viewModel.subdivision) {
-                        Text("None").tag(Subdivision.none)
-                        Text("Eighths").tag(Subdivision.eighths)
-                        Text("Triplets").tag(Subdivision.triplets)
-                        Text("Sixteenths").tag(Subdivision.sixteenths)
+                        Text(L.none).tag(Subdivision.none)
+                        Text(L.eighths).tag(Subdivision.eighths)
+                        Text(L.triplets).tag(Subdivision.triplets)
+                        Text(L.sixteenths).tag(Subdivision.sixteenths)
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
@@ -236,38 +238,41 @@ struct MetronomeView: View {
     }
 
     private var practicePanel: some View {
-        section("Practice", collapsible: .practice) {
+        section(L.practice, collapsible: .practice) {
             VStack(spacing: 12) {
-                controlRow("Mute") {
-                    Toggle("Every other measure", isOn: $viewModel.muteEveryOtherMeasure)
-                        .toggleStyle(.checkbox)
+                controlRow(L.muteEveryOtherMeasure) {
+                    Toggle("", isOn: $viewModel.muteEveryOtherMeasure)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
                         .onChange(of: viewModel.muteEveryOtherMeasure) { _, _ in viewModel.applyChangedTiming() }
                 }
 
-                controlRow("Ramp") {
-                    Toggle("Enabled", isOn: $viewModel.tempoRampEnabled)
-                        .toggleStyle(.checkbox)
+                controlRow(L.ramp) {
+                    Toggle("", isOn: $viewModel.tempoRampEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
                         .onChange(of: viewModel.tempoRampEnabled) { _, _ in viewModel.applyChangedTiming() }
                 }
 
                 HStack(spacing: 14) {
-                    smallStepper("Step", value: $viewModel.rampStep, range: -20...20)
-                    smallStepper("Every", value: $viewModel.rampEveryMeasures, range: 1...32)
-                    smallStepper("Max", value: $viewModel.rampMaximumBPM, range: 20...300)
+                    smallStepper(L.step, value: $viewModel.rampStep, range: -20...20)
+                    smallStepper(L.every, value: $viewModel.rampEveryMeasures, range: 1...32)
+                    smallStepper(L.max, value: $viewModel.rampMaximumBPM, range: 20...300)
                 }
                 .padding(.leading, 116)
                 .disabled(!viewModel.tempoRampEnabled)
                 .foregroundStyle(viewModel.tempoRampEnabled ? .primary : .secondary)
 
-                controlRow("Polyrhythm") {
-                    Toggle("Enabled", isOn: $viewModel.polyrhythmEnabled)
-                        .toggleStyle(.checkbox)
+                controlRow(L.polyrhythm) {
+                    Toggle("", isOn: $viewModel.polyrhythmEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
                         .onChange(of: viewModel.polyrhythmEnabled) { _, _ in viewModel.applyChangedTiming() }
                 }
 
                 HStack(spacing: 14) {
-                    smallStepper("Beats over measure", value: $viewModel.polyrhythmBeats, range: 1...16)
-                    Text("\(viewModel.polyrhythmBeats) over \(viewModel.beatsPerMeasure)")
+                    smallStepper(L.beatsOverMeasureTitle, value: $viewModel.polyrhythmBeats, range: 1...16)
+                    Text(L.beatsOverMeasure(viewModel.polyrhythmBeats, viewModel.beatsPerMeasure))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     Spacer()
@@ -280,68 +285,71 @@ struct MetronomeView: View {
     }
 
     private var mixerPanel: some View {
-        section("Mixer", collapsible: .mixer) {
+        section(L.mixer, collapsible: .mixer) {
             VStack(spacing: 10) {
-                gainSlider("Accent", value: $viewModel.accentGain)
-                gainSlider("Normal", value: $viewModel.normalGain)
-                gainSlider("Subdivision", value: $viewModel.subdivisionGain)
-                gainSlider("Polyrhythm", value: $viewModel.polyrhythmGain)
+                gainSlider(L.accent, value: $viewModel.accentGain)
+                gainSlider(L.normal, value: $viewModel.normalGain)
+                gainSlider(L.subdivision, value: $viewModel.subdivisionGain)
+                gainSlider(L.polyrhythm, value: $viewModel.polyrhythmGain)
             }
         }
     }
 
     private var outputPanel: some View {
-        section("Output", collapsible: .output) {
+        section(L.output, collapsible: .output) {
             VStack(spacing: 12) {
-                controlRow("Device") {
-                    Picker("", selection: outputDeviceBinding) {
-                        Text("System Default").tag(UInt32(0))
-                        ForEach(viewModel.outputDevices) { device in
-                            Text("\(device.name) (\(device.outputChannelCount) ch)").tag(device.id)
-                        }
+                controlRow(L.device) {
+                    PopupSelector(
+                        selection: outputDeviceBinding,
+                        options: outputDeviceOptions,
+                        title: outputDeviceTitle(_:)
+                    ) { title in
+                        Text(title)
                     }
-                    .labelsHidden()
                 }
 
-                controlRow("Channels") {
-                    Picker("", selection: channelPairBinding) {
-                        ForEach(viewModel.availableChannelPairs, id: \.self) { pair in
-                            Text(pair.displayName).tag(pair)
-                        }
+                controlRow(L.channels) {
+                    PopupSelector(
+                        selection: channelPairBinding,
+                        options: viewModel.availableChannelPairs,
+                        title: \.displayName
+                    ) { title in
+                        Text(title)
+                            .monospacedDigit()
                     }
-                    .labelsHidden()
                     .disabled(viewModel.selectedDevice == nil)
                 }
 
-                controlRow("Latency") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Toggle("Auto compensate", isOn: $viewModel.automaticLatencyCompensation)
-                            .toggleStyle(.checkbox)
-                            .onChange(of: viewModel.automaticLatencyCompensation) { _, _ in
+                controlRow(L.autoCompensate) {
+                    Toggle("", isOn: $viewModel.automaticLatencyCompensation)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .onChange(of: viewModel.automaticLatencyCompensation) { _, _ in
+                            viewModel.applyChangedLatencyCompensation()
+                        }
+                }
+
+                controlRow(L.latency) {
+                    HStack(spacing: 10) {
+                        Slider(value: $viewModel.manualLatencyCompensationMilliseconds, in: 0...300)
+                            .disabled(viewModel.automaticLatencyCompensation)
+                            .onChange(of: viewModel.manualLatencyCompensationMilliseconds) { _, _ in
                                 viewModel.applyChangedLatencyCompensation()
                             }
 
-                        HStack(spacing: 10) {
-                            Slider(value: $viewModel.manualLatencyCompensationMilliseconds, in: 0...300)
-                                .disabled(viewModel.automaticLatencyCompensation)
-                                .onChange(of: viewModel.manualLatencyCompensationMilliseconds) { _, _ in
-                                    viewModel.applyChangedLatencyCompensation()
-                                }
-
-                            Text(viewModel.latencyCompensationSummary)
-                                .monospacedDigit()
-                                .frame(width: 64, alignment: .trailing)
-                        }
-
-                        Text(viewModel.selectedDeviceLatencySummary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(viewModel.latencyCompensationSummary)
+                            .monospacedDigit()
+                            .frame(width: 64, alignment: .trailing)
                     }
                 }
 
+                Text(viewModel.selectedDeviceLatencySummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 HStack {
                     Spacer()
-                    Button("Refresh Devices") {
+                    Button(L.refreshDevices) {
                         viewModel.refreshDevices()
                     }
                 }
@@ -354,7 +362,7 @@ struct MetronomeView: View {
             Button {
                 viewModel.togglePlayback()
             } label: {
-                Label(viewModel.isPlaying ? "Stop" : "Play", systemImage: viewModel.isPlaying ? "stop.fill" : "play.fill")
+                Label(viewModel.isPlaying ? L.stop : L.play, systemImage: viewModel.isPlaying ? "stop.fill" : "play.fill")
                     .frame(minWidth: 112)
             }
             .buttonStyle(PrimaryTransportButtonStyle())
@@ -362,18 +370,26 @@ struct MetronomeView: View {
             Button {
                 viewModel.tapTempo()
             } label: {
-                Label("Tap", systemImage: "hand.tap.fill")
+                Label(L.tap, systemImage: "hand.tap.fill")
             }
             .controlSize(.large)
 
             Button {
                 reset()
             } label: {
-                Label("Reset", systemImage: "arrow.counterclockwise")
+                Label(L.reset, systemImage: "arrow.counterclockwise")
             }
             .controlSize(.large)
 
             Spacer()
+            Button {
+                activeScreen = .settings
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.title2)
+            }
+            .buttonStyle(.plain)
+            .help(L.settings)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -388,12 +404,165 @@ struct MetronomeView: View {
         }
     }
 
+    private var outputDeviceOptions: [UInt32] {
+        [0] + viewModel.outputDevices.map(\.id)
+    }
+
+    private func outputDeviceTitle(_ id: UInt32) -> String {
+        guard id != 0, let device = viewModel.outputDevices.first(where: { $0.id == id }) else {
+            return L.systemDefault
+        }
+        return viewModel.localizedDeviceName(device.name, channels: device.outputChannelCount)
+    }
+
     private var channelPairBinding: Binding<ChannelPair> {
         Binding {
             viewModel.selectedChannelPair
         } set: { pair in
             viewModel.selectChannelPair(pair)
         }
+    }
+
+    private func mainScreen() -> some View {
+        VStack(spacing: 0) {
+            header
+
+            VStack(spacing: 16) {
+                tempoPanel
+                if viewModel.showPendulumSection {
+                    pendulumPanel
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+
+            Group {
+                if scrollableSectionsHeight > 0 {
+                    ScrollView(.vertical, showsIndicators: scrollableSectionsHeight > maxScrollableSectionsHeight) {
+                        VStack(spacing: sectionSpacing) {
+                            if viewModel.showPatternSection {
+                                patternPanel
+                            }
+                            if viewModel.showPracticeSection {
+                                practicePanel
+                            }
+                            if viewModel.showMixerSection {
+                                mixerPanel
+                            }
+                            if viewModel.showOutputSection {
+                                outputPanel
+                            }
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                } else {
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity)
+            .layoutPriority(1)
+
+            transportBar
+        }
+        .frame(height: mainWindowHeight, alignment: .top)
+    }
+
+    private var settingsScreen: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button {
+                    activeScreen = .main
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
+
+                Text(L.settings)
+                    .font(.system(size: 26, weight: .semibold))
+
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(Color(nsColor: .controlBackgroundColor))
+
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 18) {
+                    controlRow(L.language) {
+                        PopupSelector(
+                            selection: $viewModel.selectedLanguage,
+                            options: AppLanguage.allCases,
+                            title: \.title
+                        ) { title in
+                            Text(title)
+                        }
+                    }
+
+                    controlRow(L.theme) {
+                        PopupSelector(
+                            selection: $viewModel.selectedTheme,
+                            options: AppTheme.allCases,
+                            title: \.title
+                        ) { title in
+                            Text(title)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        sectionHeader(L.visibility, collapsible: nil, isExpanded: true)
+
+                        controlRow(L.pendulum) {
+                            Toggle("", isOn: $viewModel.showPendulumSection)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                        controlRow(L.pattern) {
+                            Toggle("", isOn: $viewModel.showPatternSection)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                        controlRow(L.practice) {
+                            Toggle("", isOn: $viewModel.showPracticeSection)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                        controlRow(L.mixer) {
+                            Toggle("", isOn: $viewModel.showMixerSection)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                        controlRow(L.output) {
+                            Toggle("", isOn: $viewModel.showOutputSection)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                    }
+                    .padding(.top, 10)
+                }
+                .padding(.horizontal, 30)
+                .padding(.top, 20)
+                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            Text(AppVersion.displayText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 18)
+        }
+        .frame(height: settingsWindowHeight, alignment: .top)
+        .onChange(of: viewModel.showPendulumSection) { _, _ in viewModel.applySectionVisibilityChange() }
+        .onChange(of: viewModel.showPatternSection) { _, _ in viewModel.applySectionVisibilityChange() }
+        .onChange(of: viewModel.showPracticeSection) { _, _ in viewModel.applySectionVisibilityChange() }
+        .onChange(of: viewModel.showMixerSection) { _, _ in viewModel.applySectionVisibilityChange() }
+        .onChange(of: viewModel.showOutputSection) { _, _ in viewModel.applySectionVisibilityChange() }
     }
 
     private func section<Content: View>(
@@ -411,7 +580,8 @@ struct MetronomeView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .controlBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -428,7 +598,7 @@ struct MetronomeView: View {
 
             if collapsible != nil {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.body)
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
             }
@@ -456,7 +626,7 @@ struct MetronomeView: View {
         HStack(alignment: .center, spacing: 14) {
             Text(title)
                 .foregroundStyle(.secondary)
-                .frame(width: 102, alignment: .trailing)
+                .frame(width: 117, alignment: .trailing)
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -537,288 +707,63 @@ struct MetronomeView: View {
             viewModel.adjustTempo(by: 1)
         }
     }
-}
 
-private struct PrimaryTransportButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.controlActiveState) private var controlActiveState
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline)
-            .foregroundStyle(foregroundColor)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 9)
-            .background {
-                Capsule()
-                    .fill(backgroundColor(isPressed: configuration.isPressed))
-            }
-            .overlay {
-                Capsule()
-                    .stroke(.white.opacity(0.18), lineWidth: 1)
-            }
-            .contentShape(Capsule())
-    }
-
-    private var foregroundColor: Color {
-        guard isEnabled else { return .secondary }
-        return isWindowActive ? .white : .primary
-    }
-
-    private func backgroundColor(isPressed: Bool) -> Color {
-        guard isEnabled else { return Color.secondary.opacity(0.18) }
-        if isWindowActive {
-            return Color.appAccent.opacity(isPressed ? 0.82 : 1.0)
+    private static var maxWindowHeight: CGFloat {
+        if let screenHeight = NSScreen.main?.visibleFrame.height {
+            return screenHeight - 120
         }
-        return Color.secondary.opacity(isPressed ? 0.28 : 0.18)
+        return 1024
     }
 
-    private var isWindowActive: Bool {
-        controlActiveState != .inactive
-    }
-}
-
-private enum KeyboardCommand {
-    case togglePlayback
-    case decreaseTempo
-    case increaseTempo
-}
-
-private struct KeyboardAndFocusMonitor: NSViewRepresentable {
-    var hasTextFocus: () -> Bool
-    var handleCommand: (KeyboardCommand) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(
-            hasTextFocus: hasTextFocus,
-            handleCommand: handleCommand
-        )
-    }
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
-        context.coordinator.view = view
-        context.coordinator.installMonitor()
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        context.coordinator.view = nsView
-        context.coordinator.hasTextFocus = hasTextFocus
-        context.coordinator.handleCommand = handleCommand
-    }
-
-    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
-        coordinator.removeMonitor()
-    }
-
-    final class Coordinator: NSObject {
-        weak var view: NSView?
-        var hasTextFocus: () -> Bool
-        var handleCommand: (KeyboardCommand) -> Void
-        private var monitor: Any?
-
-        init(
-            hasTextFocus: @escaping () -> Bool,
-            handleCommand: @escaping (KeyboardCommand) -> Void
-        ) {
-            self.hasTextFocus = hasTextFocus
-            self.handleCommand = handleCommand
-        }
-
-        func installMonitor() {
-            guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                self?.handle(event) ?? event
-            }
-        }
-
-        func removeMonitor() {
-            if let monitor {
-                NSEvent.removeMonitor(monitor)
-            }
-            monitor = nil
-        }
-
-        private func handle(_ event: NSEvent) -> NSEvent? {
-            handleKeyDown(event)
-        }
-
-        private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-            guard !hasTextFocus() else { return event }
-
-            switch event.keyCode {
-            case 49:
-                handleCommand(.togglePlayback)
-                return nil
-            case 123:
-                handleCommand(.decreaseTempo)
-                return nil
-            case 124:
-                handleCommand(.increaseTempo)
-                return nil
-            default:
-                return event
-            }
-        }
-    }
-}
-
-private struct BeatIndicator: View {
-    var mode: PendulumMode
-    var timing: AppPlaybackTiming
-    var beatsPerMeasure: Int
-    var polyrhythmBeats: Int
-    var showsPolyrhythm: Bool
-    var isPlaying: Bool
-
-    var body: some View {
-        switch mode {
-        case .swing:
-            VStack(spacing: 12) {
-                movingSquare(color: .blue, beatPosition: timing.beatPosition)
-
-                if showsPolyrhythm {
-                    movingSquare(color: .red, beatPosition: timing.polyrhythmBeatPosition ?? 0)
-                }
-            }
-        case .blink:
-            HStack(spacing: 0) {
-                blinkBar(color: .blue, beatPosition: timing.beatPosition)
-
-                if showsPolyrhythm {
-                    blinkBar(color: .red, beatPosition: timing.polyrhythmBeatPosition ?? 0)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        case .clock:
-            clockFace()
+    private var windowHeight: CGFloat {
+        switch activeScreen {
+        case .main:
+            mainWindowHeight
+        case .settings:
+            settingsWindowHeight
         }
     }
 
-    private func movingSquare(color: Color, beatPosition: Double) -> some View {
-        GeometryReader { geometry in
-            let size = 30.0
-            let travel = max(0, geometry.size.width - size)
-            let beatIndex = floor(beatPosition)
-            let beatProgress = isPlaying ? beatPosition - beatIndex : 0
-            let position = Int(beatIndex).isMultiple(of: 2) ? beatProgress : 1.0 - beatProgress
-
-            RoundedRectangle(cornerRadius: 4)
-                .fill(color)
-                .frame(width: size, height: size)
-                .offset(x: travel * position)
-        }
-        .frame(height: 30)
+    private var maxScrollableSectionsHeight: CGFloat {
+        let fixedHeight = headerHeight + tempoHeight + (viewModel.showPendulumSection ? pendulumHeight : 0) + footerHeight
+        return max(0, Self.maxWindowHeight - fixedHeight)
     }
 
-    private func blinkBar(color: Color, beatPosition: Double) -> some View {
-        let beatPhase = isPlaying ? beatPosition - floor(beatPosition) : 0
-        let intensity = isPlaying ? max(0.18, 1.0 - beatPhase * 3.5) : 0.18
-
-        return Rectangle()
-            .fill(color.opacity(intensity))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private var mainWindowHeight: CGFloat {
+        let fixedHeight = headerHeight + tempoHeight + (viewModel.showPendulumSection ? pendulumHeight : 0) + footerHeight
+        let desiredHeight = fixedHeight + scrollableSectionsHeight
+        return min(Self.maxWindowHeight, max(fixedHeight, desiredHeight))
     }
 
-    private func clockFace() -> some View {
-        GeometryReader { geometry in
-            let size = min(geometry.size.width, geometry.size.height)
-            let center = CGPoint(x: geometry.size.width / 2.0, y: geometry.size.height / 2.0)
-            let outerRadius = size * 0.42
-            let innerRadius = size * 0.27
-            let measurePhase = isPlaying ? timing.measurePosition - floor(timing.measurePosition) : 0
-            let angle = measurePhase * .pi * 2.0 - .pi / 2.0
-            let handEnd = CGPoint(
-                x: center.x + cos(angle) * outerRadius,
-                y: center.y + sin(angle) * outerRadius
-            )
-
-            ZStack {
-                Circle()
-                    .stroke(Color.white.opacity(0.82), lineWidth: 2)
-                    .frame(width: outerRadius * 2.0, height: outerRadius * 2.0)
-                    .position(center)
-
-                if showsPolyrhythm {
-                    Circle()
-                        .stroke(Color.white.opacity(0.7), lineWidth: 2)
-                        .frame(width: innerRadius * 2.0, height: innerRadius * 2.0)
-                        .position(center)
-                }
-
-                ForEach(0..<max(beatsPerMeasure, 1), id: \.self) { index in
-                    clockDot(
-                        index: index,
-                        count: max(beatsPerMeasure, 1),
-                        radius: outerRadius,
-                        center: center,
-                        color: .blue,
-                        beatPosition: timing.beatPosition
-                    )
-                }
-
-                if showsPolyrhythm {
-                    ForEach(0..<max(polyrhythmBeats, 1), id: \.self) { index in
-                        clockDot(
-                            index: index,
-                            count: max(polyrhythmBeats, 1),
-                            radius: innerRadius,
-                            center: center,
-                            color: .red,
-                            beatPosition: timing.polyrhythmBeatPosition ?? 0
-                        )
-                    }
-                }
-
-                Path { path in
-                    path.move(to: center)
-                    path.addLine(to: handEnd)
-                }
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 7, height: 7)
-                    .position(center)
-            }
-        }
+    private var settingsWindowHeight: CGFloat {
+        min(Self.maxWindowHeight, headerHeight + settingsContentHeight + versionFooterHeight)
     }
 
-    private func clockDot(
-        index: Int,
-        count: Int,
-        radius: Double,
-        center: CGPoint,
-        color: Color,
-        beatPosition: Double
-    ) -> some View {
-        let dotAngle = Double(index) / Double(max(count, 1)) * .pi * 2.0 - .pi / 2.0
-        let point = CGPoint(
-            x: center.x + cos(dotAngle) * radius,
-            y: center.y + sin(dotAngle) * radius
-        )
-        let activeIndex = Int(floor(beatPosition)).modulo(max(count, 1))
-        let active = isPlaying && activeIndex == index
-
-        return Circle()
-            .fill(color)
-            .frame(width: active ? 26 : 16, height: active ? 26 : 16)
-            .shadow(color: active ? color.opacity(0.65) : .clear, radius: 8)
-            .position(point)
+    private var scrollableSectionsHeight: CGFloat {
+        let visibleHeights = [
+            sectionHeight(.pattern, isVisible: viewModel.showPatternSection, expandedHeight: 194),
+            sectionHeight(.practice, isVisible: viewModel.showPracticeSection, expandedHeight: 182),
+            sectionHeight(.mixer, isVisible: viewModel.showMixerSection, expandedHeight: 134),
+            sectionHeight(.output, isVisible: viewModel.showOutputSection, expandedHeight: 219)
+        ]
+        let contentHeight = visibleHeights.reduce(0, +)
+        guard contentHeight > 0 else { return 0 }
+        let visibleCount = visibleHeights.filter { $0 > 0 }.count
+        return contentHeight + CGFloat(max(0, visibleCount - 1)) * sectionSpacing + 40
     }
-}
 
-private extension Int {
-    func modulo(_ divisor: Int) -> Int {
-        guard divisor > 0 else { return 0 }
-        let remainder = self % divisor
-        return remainder >= 0 ? remainder : remainder + divisor
+    private var headerHeight: CGFloat { 67 }
+    private var footerHeight: CGFloat { 66 }
+    private var tempoHeight: CGFloat { 190 }
+    private var pendulumHeight: CGFloat { indicatorHeight + 98 }
+    private var settingsContentHeight: CGFloat { 365 }
+    private var versionFooterHeight: CGFloat { 42 }
+    private var sectionSpacing: CGFloat { 0 }
+
+    private func sectionHeight(_ section: CollapsibleSection, isVisible: Bool, expandedHeight: CGFloat) -> CGFloat {
+        guard isVisible else { return 0 }
+        return expandedSections.contains(section) ? expandedHeight : 38
     }
-}
-
-private extension Color {
-    static let appAccent = Color(red: 212.0 / 255.0, green: 87.0 / 255.0, blue: 15.0 / 255.0)
 }
 
 #Preview {
