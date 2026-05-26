@@ -37,6 +37,10 @@ public struct MetronomeScheduler: Sendable {
         sampleRate * 60.0 / state.bpm
     }
 
+    public var beatsPerMeasure: Int {
+        state.pattern.beats.count
+    }
+
     public func events(from lowerBound: Int64, through upperBound: Int64) -> [ClickEvent] {
         guard state.isPlaying, upperBound >= lowerBound else { return [] }
         let primaryEvents = scheduledEvents(
@@ -70,6 +74,7 @@ public struct MetronomeScheduler: Sendable {
             outputLayerOverride: .polyrhythm,
             isMuted: { _ in false }
         )
+        .filter { !isMuted(sampleTime: $0.sampleTime) }
 
         return (primaryEvents + secondaryEvents).sorted(by: eventSort)
     }
@@ -86,6 +91,8 @@ public struct MetronomeScheduler: Sendable {
 
         var result: [ClickEvent] = []
         for measureIndex in firstMeasure...lastMeasure {
+            guard !(state.muteTrainer?.isMuted(measureIndex: measureIndex) ?? false) else { continue }
+
             let measureStart = sampleTime(forBeat: Int64(measureIndex) * primaryBeatsPerMeasure)
             let measureEnd = sampleTime(forBeat: Int64(measureIndex + 1) * primaryBeatsPerMeasure)
             let measureDuration = measureEnd - measureStart
@@ -180,6 +187,43 @@ public struct MetronomeScheduler: Sendable {
         state.tempoRamp?.bpm(baseBPM: state.bpm, measureIndex: measureIndex) ?? state.bpm
     }
 
+    public func bpm(atSampleTime sampleTime: Int64) -> Double {
+        bpm(forMeasure: measureIndex(atOrBefore: sampleTime))
+    }
+
+    public func beatPosition(atSampleTime sampleTime: Int64) -> Double {
+        guard sampleTime > startSampleTime else { return 0 }
+
+        let currentBeatIndex = beatIndex(atOrBefore: sampleTime)
+        let beatStart = self.sampleTime(forBeat: currentBeatIndex)
+        let beatEnd = self.sampleTime(forBeat: currentBeatIndex + 1)
+        let beatDuration = max(1, beatEnd - beatStart)
+        let progress = Double(sampleTime - beatStart) / Double(beatDuration)
+
+        return Double(currentBeatIndex) + min(max(progress, 0), 1)
+    }
+
+    public func measurePosition(atSampleTime sampleTime: Int64) -> Double {
+        beatPosition(atSampleTime: sampleTime) / Double(max(beatsPerMeasure, 1))
+    }
+
+    public func polyrhythmBeatPosition(atSampleTime sampleTime: Int64) -> Double? {
+        guard let polyrhythm = state.polyrhythm else { return nil }
+
+        if polyrhythm.locksToPrimaryMeasure {
+            return measurePosition(atSampleTime: sampleTime) * Double(max(polyrhythm.pattern.beats.count, 1))
+        }
+
+        let secondaryState = MetronomeState(
+            bpm: polyrhythm.bpm,
+            timeSignature: TimeSignature(beatsPerMeasure: polyrhythm.pattern.beats.count, beatUnit: state.timeSignature.beatUnit),
+            pattern: polyrhythm.pattern,
+            isPlaying: true
+        )
+        let secondaryScheduler = MetronomeScheduler(sampleRate: sampleRate, startSampleTime: startSampleTime, state: secondaryState)
+        return secondaryScheduler.beatPosition(atSampleTime: sampleTime)
+    }
+
     private func beatEvent(beatIndex: Int64, sampleTime: Int64, pattern: Pattern) -> ClickEvent? {
         let patternIndex = Int(beatIndex % Int64(pattern.beats.count))
         switch pattern.beats[patternIndex].kind {
@@ -196,6 +240,11 @@ public struct MetronomeScheduler: Sendable {
         guard let muteTrainer = state.muteTrainer else { return false }
         let measureIndex = Int(beatIndex / Int64(state.pattern.beats.count))
         return muteTrainer.isMuted(measureIndex: measureIndex)
+    }
+
+    private func isMuted(sampleTime: Int64) -> Bool {
+        guard let muteTrainer = state.muteTrainer else { return false }
+        return muteTrainer.isMuted(measureIndex: measureIndex(atOrBefore: sampleTime))
     }
 
     private func samplesPerBeat(forBeat beatIndex: Int64) -> Double {
@@ -226,6 +275,10 @@ public struct MetronomeScheduler: Sendable {
         }
 
         return lower
+    }
+
+    private func measureIndex(atOrBefore sampleTime: Int64) -> Int {
+        Int(beatIndex(atOrBefore: sampleTime) / Int64(max(state.pattern.beats.count, 1)))
     }
 
     private func eventSort(_ lhs: ClickEvent, _ rhs: ClickEvent) -> Bool {

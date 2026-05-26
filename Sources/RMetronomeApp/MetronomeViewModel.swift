@@ -212,6 +212,24 @@ final class MetronomeViewModel {
         bpm * Double(polyrhythmBeats) / Double(max(beatsPerMeasure, 1))
     }
 
+    func currentPlaybackTiming() -> AppPlaybackTiming {
+        if isPlaying, let timing = transport.currentTiming(outputLatencyMilliseconds: effectiveLatencyCompensationMilliseconds) {
+            return AppPlaybackTiming(
+                bpm: timing.bpm,
+                beatPosition: timing.beatPosition,
+                measurePosition: timing.measurePosition,
+                polyrhythmBeatPosition: timing.polyrhythmBeatPosition
+            )
+        }
+
+        return AppPlaybackTiming(
+            bpm: bpm,
+            beatPosition: 0,
+            measurePosition: 0,
+            polyrhythmBeatPosition: polyrhythmEnabled ? 0 : nil
+        )
+    }
+
     func selectOutputDevice(_ deviceID: UInt32?) {
         selectedOutputDeviceID = deviceID
         if let selectedDevice {
@@ -385,4 +403,11 @@ enum PendulumMode: String, Codable, CaseIterable {
             "Clock"
         }
     }
+}
+
+struct AppPlaybackTiming: Equatable {
+    var bpm: Double
+    var beatPosition: Double
+    var measurePosition: Double
+    var polyrhythmBeatPosition: Double?
 }

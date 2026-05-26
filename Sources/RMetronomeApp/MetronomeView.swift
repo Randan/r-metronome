@@ -90,31 +90,45 @@ struct MetronomeView: View {
 
     private var tempoPanel: some View {
         section("Tempo") {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(Int(viewModel.bpm.rounded()))")
-                        .font(.system(size: 72, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .frame(minWidth: 142, alignment: .leading)
-                    Text("BPM")
-                        .font(.title3.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Stepper("", value: $viewModel.bpm, in: 20...300, step: 1)
-                        .labelsHidden()
-                        .onChange(of: viewModel.bpm) { _, _ in viewModel.applyChangedTiming() }
-                }
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { _ in
+                let timing = viewModel.currentPlaybackTiming()
 
-                Slider(value: $viewModel.bpm, in: 20...300)
-                    .onChange(of: viewModel.bpm) { _, _ in viewModel.applyChangedTiming() }
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(Int(timing.bpm.rounded()))")
+                                .font(.system(size: 72, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .frame(minWidth: 142, alignment: .leading)
 
-                HStack(spacing: 10) {
-                    ForEach(MetronomePreset.allCases, id: \.rawValue) { preset in
-                        Button(preset.title) {
-                            viewModel.applyPreset(preset)
+                            if viewModel.tempoRampEnabled {
+                                Text("Practice \(Int(timing.bpm.rounded())) BPM")
+                                    .font(.callout.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
                         }
+
+                        Text("BPM")
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Stepper("", value: $viewModel.bpm, in: 20...300, step: 1)
+                            .labelsHidden()
+                            .onChange(of: viewModel.bpm) { _, _ in viewModel.applyChangedTiming() }
                     }
-                    Spacer()
+
+                    Slider(value: $viewModel.bpm, in: 20...300)
+                        .onChange(of: viewModel.bpm) { _, _ in viewModel.applyChangedTiming() }
+
+                    HStack(spacing: 10) {
+                        ForEach(MetronomePreset.allCases, id: \.rawValue) { preset in
+                            Button(preset.title) {
+                                viewModel.applyPreset(preset)
+                            }
+                        }
+                        Spacer()
+                    }
                 }
             }
         }
@@ -133,18 +147,18 @@ struct MetronomeView: View {
                 .frame(width: 180)
                 .onChange(of: viewModel.pendulumMode) { _, _ in viewModel.applyDisplayChange() }
 
-                BeatIndicator(
-                    mode: viewModel.pendulumMode,
-                    bpm: viewModel.bpm,
-                    beatsPerMeasure: viewModel.beatsPerMeasure,
-                    polyrhythmBPM: viewModel.polyrhythmDisplayBPM,
-                    polyrhythmBeats: viewModel.polyrhythmBeats,
-                    showsPolyrhythm: viewModel.polyrhythmEnabled,
-                    latencyCompensationMilliseconds: viewModel.effectiveLatencyCompensationMilliseconds,
-                    isPlaying: viewModel.isPlaying
-                )
-                .frame(height: indicatorHeight)
-                .frame(maxWidth: .infinity)
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
+                    BeatIndicator(
+                        mode: viewModel.pendulumMode,
+                        timing: viewModel.currentPlaybackTiming(),
+                        beatsPerMeasure: viewModel.beatsPerMeasure,
+                        polyrhythmBeats: viewModel.polyrhythmBeats,
+                        showsPolyrhythm: viewModel.polyrhythmEnabled,
+                        isPlaying: viewModel.isPlaying
+                    )
+                    .frame(height: indicatorHeight)
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
     }
@@ -652,48 +666,42 @@ private struct KeyboardAndFocusMonitor: NSViewRepresentable {
 
 private struct BeatIndicator: View {
     var mode: PendulumMode
-    var bpm: Double
+    var timing: AppPlaybackTiming
     var beatsPerMeasure: Int
-    var polyrhythmBPM: Double
     var polyrhythmBeats: Int
     var showsPolyrhythm: Bool
-    var latencyCompensationMilliseconds: Double
     var isPlaying: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            switch mode {
-            case .swing:
-                VStack(spacing: 12) {
-                    movingSquare(color: .blue, bpm: bpm, date: timeline.date)
+        switch mode {
+        case .swing:
+            VStack(spacing: 12) {
+                movingSquare(color: .blue, beatPosition: timing.beatPosition)
 
-                    if showsPolyrhythm {
-                        movingSquare(color: .red, bpm: polyrhythmBPM, date: timeline.date)
-                    }
+                if showsPolyrhythm {
+                    movingSquare(color: .red, beatPosition: timing.polyrhythmBeatPosition ?? 0)
                 }
-            case .blink:
-                HStack(spacing: 0) {
-                    blinkBar(color: .blue, bpm: bpm, date: timeline.date)
-
-                    if showsPolyrhythm {
-                        blinkBar(color: .red, bpm: polyrhythmBPM, date: timeline.date)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-            case .clock:
-                clockFace(date: timeline.date)
             }
+        case .blink:
+            HStack(spacing: 0) {
+                blinkBar(color: .blue, beatPosition: timing.beatPosition)
+
+                if showsPolyrhythm {
+                    blinkBar(color: .red, beatPosition: timing.polyrhythmBeatPosition ?? 0)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+        case .clock:
+            clockFace()
         }
     }
 
-    private func movingSquare(color: Color, bpm: Double, date: Date) -> some View {
+    private func movingSquare(color: Color, beatPosition: Double) -> some View {
         GeometryReader { geometry in
             let size = 30.0
             let travel = max(0, geometry.size.width - size)
-            let beatDuration = 60.0 / max(bpm, 1)
-            let phase = isPlaying ? compensatedTime(for: date) / beatDuration : 0
-            let beatIndex = floor(phase)
-            let beatProgress = phase - beatIndex
+            let beatIndex = floor(beatPosition)
+            let beatProgress = isPlaying ? beatPosition - beatIndex : 0
             let position = Int(beatIndex).isMultiple(of: 2) ? beatProgress : 1.0 - beatProgress
 
             RoundedRectangle(cornerRadius: 4)
@@ -704,10 +712,8 @@ private struct BeatIndicator: View {
         .frame(height: 30)
     }
 
-    private func blinkBar(color: Color, bpm: Double, date: Date) -> some View {
-        let beatDuration = 60.0 / max(bpm, 1)
-        let phase = isPlaying ? compensatedTime(for: date) / beatDuration : 0
-        let beatPhase = phase - floor(phase)
+    private func blinkBar(color: Color, beatPosition: Double) -> some View {
+        let beatPhase = isPlaying ? beatPosition - floor(beatPosition) : 0
         let intensity = isPlaying ? max(0.18, 1.0 - beatPhase * 3.5) : 0.18
 
         return Rectangle()
@@ -715,15 +721,14 @@ private struct BeatIndicator: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func clockFace(date: Date) -> some View {
+    private func clockFace() -> some View {
         GeometryReader { geometry in
             let size = min(geometry.size.width, geometry.size.height)
             let center = CGPoint(x: geometry.size.width / 2.0, y: geometry.size.height / 2.0)
             let outerRadius = size * 0.42
             let innerRadius = size * 0.27
-            let measureDuration = 60.0 / max(bpm, 1) * Double(max(beatsPerMeasure, 1))
-            let phase = isPlaying ? compensatedTime(for: date) / measureDuration : 0
-            let angle = phase * .pi * 2.0 - .pi / 2.0
+            let measurePhase = isPlaying ? timing.measurePosition - floor(timing.measurePosition) : 0
+            let angle = measurePhase * .pi * 2.0 - .pi / 2.0
             let handEnd = CGPoint(
                 x: center.x + cos(angle) * outerRadius,
                 y: center.y + sin(angle) * outerRadius
@@ -749,8 +754,7 @@ private struct BeatIndicator: View {
                         radius: outerRadius,
                         center: center,
                         color: .blue,
-                        date: date,
-                        bpm: bpm
+                        beatPosition: timing.beatPosition
                     )
                 }
 
@@ -762,8 +766,7 @@ private struct BeatIndicator: View {
                             radius: innerRadius,
                             center: center,
                             color: .red,
-                            date: date,
-                            bpm: polyrhythmBPM
+                            beatPosition: timing.polyrhythmBeatPosition ?? 0
                         )
                     }
                 }
@@ -788,17 +791,14 @@ private struct BeatIndicator: View {
         radius: Double,
         center: CGPoint,
         color: Color,
-        date: Date,
-        bpm: Double
+        beatPosition: Double
     ) -> some View {
         let dotAngle = Double(index) / Double(max(count, 1)) * .pi * 2.0 - .pi / 2.0
         let point = CGPoint(
             x: center.x + cos(dotAngle) * radius,
             y: center.y + sin(dotAngle) * radius
         )
-        let beatDuration = 60.0 / max(bpm, 1)
-        let phase = isPlaying ? compensatedTime(for: date) / beatDuration : 0
-        let activeIndex = Int(floor(phase)).modulo(max(count, 1))
+        let activeIndex = Int(floor(beatPosition)).modulo(max(count, 1))
         let active = isPlaying && activeIndex == index
 
         return Circle()
@@ -806,10 +806,6 @@ private struct BeatIndicator: View {
             .frame(width: active ? 26 : 16, height: active ? 26 : 16)
             .shadow(color: active ? color.opacity(0.65) : .clear, radius: 8)
             .position(point)
-    }
-
-    private func compensatedTime(for date: Date) -> TimeInterval {
-        date.timeIntervalSinceReferenceDate - latencyCompensationMilliseconds / 1_000.0
     }
 }
 

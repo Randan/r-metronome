@@ -200,6 +200,24 @@ final class MetronomeSchedulerTests: XCTestCase {
         XCTAssertEqual(events.map(\.beatIndex), [0, 0, 1, 1, 2, 2, 3, 3, 8, 8])
     }
 
+    func testMuteTrainerSkipsLockedPolyrhythmEvents() {
+        let state = MetronomeState(
+            bpm: 60,
+            timeSignature: TimeSignature(beatsPerMeasure: 4, beatUnit: 4),
+            pattern: .regular(beatsPerMeasure: 4),
+            muteTrainer: .everyOtherMeasure,
+            polyrhythm: .overPrimaryMeasure(beats: 3),
+            isPlaying: true
+        )
+        let scheduler = MetronomeScheduler(sampleRate: 1_000, startSampleTime: 0, state: state)
+
+        let polyrhythmEvents = scheduler
+            .events(from: 0, through: 8_000)
+            .filter { $0.layer == .polyrhythm }
+
+        XCTAssertEqual(polyrhythmEvents.map(\.sampleTime), [0, 1_333, 2_667, 8_000])
+    }
+
     func testTempoRampChangesBPMAtMeasureBoundary() {
         let state = MetronomeState(
             bpm: 60,
@@ -216,6 +234,9 @@ final class MetronomeSchedulerTests: XCTestCase {
         XCTAssertEqual(events.map(\.beatIndex), [0, 1, 2, 3, 4, 5, 6, 7])
         XCTAssertEqual(scheduler.bpm(forMeasure: 0), 60)
         XCTAssertEqual(scheduler.bpm(forMeasure: 1), 120)
+        XCTAssertEqual(scheduler.bpm(atSampleTime: 4_500), 120)
+        XCTAssertEqual(scheduler.beatPosition(atSampleTime: 4_250), 4.5)
+        XCTAssertEqual(scheduler.measurePosition(atSampleTime: 4_500), 1.25)
     }
 
     func testTempoRampMaximumBPMCapsUpwardRamp() {

@@ -1,6 +1,25 @@
 import Foundation
 
 public final class MetronomeTransport: @unchecked Sendable {
+    public struct PlaybackTiming: Equatable, Sendable {
+        public var bpm: Double
+        public var beatPosition: Double
+        public var measurePosition: Double
+        public var polyrhythmBeatPosition: Double?
+
+        public init(
+            bpm: Double,
+            beatPosition: Double,
+            measurePosition: Double,
+            polyrhythmBeatPosition: Double? = nil
+        ) {
+            self.bpm = bpm
+            self.beatPosition = beatPosition
+            self.measurePosition = measurePosition
+            self.polyrhythmBeatPosition = polyrhythmBeatPosition
+        }
+    }
+
     public struct Configuration: Equatable, Sendable {
         public var sampleRate: Double
         public var lookaheadSeconds: Double
@@ -92,6 +111,24 @@ public final class MetronomeTransport: @unchecked Sendable {
         let events = scheduler?.events(from: lowerBound, through: upperBound) ?? []
         guard shouldScheduleEvents(for: revision) else { return }
         engine?.reschedule(events, interruptingAt: lowerBound)
+    }
+
+    public func currentTiming(outputLatencyMilliseconds: Double = 0) -> PlaybackTiming? {
+        lock.lock()
+        let currentSample = audioEngine?.currentSampleTime()
+        let scheduler = scheduler
+        lock.unlock()
+
+        guard let currentSample, let scheduler else { return nil }
+        let latencySamples = Int64((max(0, outputLatencyMilliseconds) / 1_000.0 * configuration.sampleRate).rounded())
+        let compensatedSample = max(0, currentSample - latencySamples)
+
+        return PlaybackTiming(
+            bpm: scheduler.bpm(atSampleTime: compensatedSample),
+            beatPosition: scheduler.beatPosition(atSampleTime: compensatedSample),
+            measurePosition: scheduler.measurePosition(atSampleTime: compensatedSample),
+            polyrhythmBeatPosition: scheduler.polyrhythmBeatPosition(atSampleTime: compensatedSample)
+        )
     }
 
     public func stop() {
