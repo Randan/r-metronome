@@ -412,14 +412,14 @@ struct MetronomeView: View {
             Text(title)
                 .font(.headline)
 
-            Spacer()
-
             if collapsible != nil {
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
             }
+
+            Spacer()
         }
         .contentShape(Rectangle())
         .onTapGesture {
