@@ -692,7 +692,10 @@ private struct BeatIndicator: View {
             let travel = max(0, geometry.size.width - size)
             let beatDuration = 60.0 / max(bpm, 1)
             let phase = isPlaying ? compensatedTime(for: date) / beatDuration : 0
-            let position = (sin(phase * .pi * 2.0 - .pi / 2.0) + 1.0) / 2.0
+            let beatIndex = floor(phase)
+            let beatProgress = phase - beatIndex
+            let easedProgress = (1.0 - cos(beatProgress * .pi)) / 2.0
+            let position = Int(beatIndex).isMultiple(of: 2) ? easedProgress : 1.0 - easedProgress
 
             RoundedRectangle(cornerRadius: 4)
                 .fill(color)
