@@ -468,16 +468,17 @@ struct MetronomeView: View {
 
 private struct PrimaryTransportButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlActiveState) private var controlActiveState
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(.white)
+            .foregroundStyle(foregroundColor)
             .padding(.horizontal, 22)
             .padding(.vertical, 9)
             .background {
                 Capsule()
-                    .fill(Color.appAccent.opacity(backgroundOpacity(isPressed: configuration.isPressed)))
+                    .fill(backgroundColor(isPressed: configuration.isPressed))
             }
             .overlay {
                 Capsule()
@@ -486,9 +487,21 @@ private struct PrimaryTransportButtonStyle: ButtonStyle {
             .contentShape(Capsule())
     }
 
-    private func backgroundOpacity(isPressed: Bool) -> Double {
-        guard isEnabled else { return 0.45 }
-        return isPressed ? 0.82 : 1.0
+    private var foregroundColor: Color {
+        guard isEnabled else { return .secondary }
+        return isWindowActive ? .white : .primary
+    }
+
+    private func backgroundColor(isPressed: Bool) -> Color {
+        guard isEnabled else { return Color.secondary.opacity(0.18) }
+        if isWindowActive {
+            return Color.appAccent.opacity(isPressed ? 0.82 : 1.0)
+        }
+        return Color.secondary.opacity(isPressed ? 0.28 : 0.18)
+    }
+
+    private var isWindowActive: Bool {
+        controlActiveState != .inactive
     }
 }
 
