@@ -8,7 +8,22 @@ struct MetronomeView: View {
         case pattern
     }
 
+    private enum CollapsibleSection: Hashable {
+        case pendulum
+        case pattern
+        case practice
+        case mixer
+        case output
+    }
+
     @State private var viewModel = MetronomeViewModel()
+    @State private var expandedSections: Set<CollapsibleSection> = [
+        .pendulum,
+        .pattern,
+        .practice,
+        .mixer,
+        .output
+    ]
     @FocusState private var focusedField: FocusedField?
 
     var body: some View {
@@ -106,7 +121,7 @@ struct MetronomeView: View {
     }
 
     private var pendulumPanel: some View {
-        section("Pendulum") {
+        section("Pendulum", collapsible: .pendulum) {
             VStack(spacing: 12) {
                 Picker("", selection: $viewModel.pendulumMode) {
                     ForEach(PendulumMode.allCases, id: \.rawValue) { mode in
@@ -146,7 +161,7 @@ struct MetronomeView: View {
     }
 
     private var patternPanel: some View {
-        section("Pattern") {
+        section("Pattern", collapsible: .pattern) {
             VStack(spacing: 12) {
                 controlRow("Meter") {
                     HStack(spacing: 12) {
@@ -207,7 +222,7 @@ struct MetronomeView: View {
     }
 
     private var practicePanel: some View {
-        section("Practice") {
+        section("Practice", collapsible: .practice) {
             VStack(spacing: 12) {
                 controlRow("Mute") {
                     Toggle("Every other measure", isOn: $viewModel.muteEveryOtherMeasure)
@@ -251,7 +266,7 @@ struct MetronomeView: View {
     }
 
     private var mixerPanel: some View {
-        section("Mixer") {
+        section("Mixer", collapsible: .mixer) {
             VStack(spacing: 10) {
                 gainSlider("Accent", value: $viewModel.accentGain)
                 gainSlider("Normal", value: $viewModel.normalGain)
@@ -262,7 +277,7 @@ struct MetronomeView: View {
     }
 
     private var outputPanel: some View {
-        section("Output") {
+        section("Output", collapsible: .output) {
             VStack(spacing: 12) {
                 controlRow("Device") {
                     Picker("", selection: outputDeviceBinding) {
@@ -367,16 +382,60 @@ struct MetronomeView: View {
         }
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.headline)
-            content()
+    private func section<Content: View>(
+        _ title: String,
+        collapsible: CollapsibleSection? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isExpanded = collapsible.map { expandedSections.contains($0) } ?? true
+
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(title, collapsible: collapsible, isExpanded: isExpanded)
+
+            if isExpanded {
+                content()
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .controlBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func sectionHeader(
+        _ title: String,
+        collapsible: CollapsibleSection?,
+        isExpanded: Bool
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.headline)
+
+            Spacer()
+
+            if collapsible != nil {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard let collapsible else { return }
+            withAnimation(.easeInOut(duration: 0.16)) {
+                toggleSection(collapsible)
+            }
+        }
+    }
+
+    private func toggleSection(_ section: CollapsibleSection) {
+        if expandedSections.contains(section) {
+            expandedSections.remove(section)
+        } else {
+            expandedSections.insert(section)
+        }
     }
 
     private func controlRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
