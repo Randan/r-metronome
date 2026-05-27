@@ -179,24 +179,28 @@ struct MetronomeView: View {
         section(L.pattern, collapsible: .pattern) {
             VStack(spacing: 12) {
                 controlRow(L.meter) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 14) {
                         Stepper(value: $viewModel.beatsPerMeasure, in: 1...16, step: 1) {
                             Text("\(viewModel.beatsPerMeasure)")
                                 .monospacedDigit()
                                 .frame(width: 28, alignment: .trailing)
                         }
+                        .frame(width: 78)
                         .onChange(of: viewModel.beatsPerMeasure) { _, _ in viewModel.applyChangedTiming() }
 
-                        PopupSelector(
-                            selection: $viewModel.beatUnit,
-                            options: [2, 4, 8, 16],
-                            title: { "\($0)" }
-                        ) { title in
-                            Text(title)
+                        Text("/")
+                            .foregroundStyle(.secondary)
+
+                        Stepper {
+                            Text("\(viewModel.beatUnit)")
                                 .monospacedDigit()
+                        } onIncrement: {
+                            adjustBeatUnit(by: 1)
+                        } onDecrement: {
+                            adjustBeatUnit(by: -1)
                         }
-                        .frame(width: 88)
-                        .onChange(of: viewModel.beatUnit) { _, _ in viewModel.applyChangedTiming() }
+                        .frame(width: 78)
+                        .onAppear { normalizeBeatUnitIfNeeded() }
                     }
                 }
 
@@ -392,7 +396,8 @@ struct MetronomeView: View {
             .help(L.settings)
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 22)
         .background(Color(nsColor: .controlBackgroundColor))
     }
 
@@ -622,6 +627,36 @@ struct MetronomeView: View {
         }
     }
 
+    private var beatUnitOptions: [Int] {
+        [1, 2, 4, 8, 16, 32]
+    }
+
+    private func adjustBeatUnit(by offset: Int) {
+        let currentIndex = currentBeatUnitIndex()
+        let nextIndex = min(max(currentIndex + offset, 0), beatUnitOptions.count - 1)
+        setBeatUnit(beatUnitOptions[nextIndex])
+    }
+
+    private func normalizeBeatUnitIfNeeded() {
+        setBeatUnit(beatUnitOptions[currentBeatUnitIndex()])
+    }
+
+    private func currentBeatUnitIndex() -> Int {
+        if let currentIndex = beatUnitOptions.firstIndex(of: viewModel.beatUnit) {
+            return currentIndex
+        }
+
+        return beatUnitOptions.enumerated().min { lhs, rhs in
+            abs(lhs.element - viewModel.beatUnit) < abs(rhs.element - viewModel.beatUnit)
+        }?.offset ?? 2
+    }
+
+    private func setBeatUnit(_ beatUnit: Int) {
+        guard viewModel.beatUnit != beatUnit else { return }
+        viewModel.beatUnit = beatUnit
+        viewModel.applyChangedTiming()
+    }
+
     private func controlRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(alignment: .center, spacing: 14) {
             Text(title)
@@ -753,7 +788,7 @@ struct MetronomeView: View {
     }
 
     private var headerHeight: CGFloat { 67 }
-    private var footerHeight: CGFloat { 66 }
+    private var footerHeight: CGFloat { 74 }
     private var tempoHeight: CGFloat { 190 }
     private var pendulumHeight: CGFloat { indicatorHeight + 98 }
     private var settingsContentHeight: CGFloat { 365 }
