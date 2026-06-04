@@ -38,9 +38,11 @@
 "Tap" = "Tap";
 "Reset" = "Réinitialiser";
 "Settings" = "Paramètres";
-"Visibility" = "Visibilité";
+"Sections" = "Sections";
 "Language" = "Langue";
 "Theme" = "Thème";
+"Save Current Settings" = "Enregistrer les réglages actuels";
+"Reset to Factory Settings" = "Rétablir les réglages d’usine";
 "Light" = "Clair";
 "Dark" = "Sombre";
 "English" = "Anglais";
@@ -59,6 +61,8 @@
 "%d ms reported" = "%d ms signalés";
 "%@, %@" = "%@, %@";
 "Ready" = "Prêt";
+"Settings saved" = "Réglages enregistrés";
+"Factory settings restored" = "Réglages d’usine rétablis";
 "Audio error: %@" = "Erreur audio : %@";
 "Pattern error: %@" = "Erreur de motif : %@";
 "%@ (%d ch)" = "%@ (%d ch)";

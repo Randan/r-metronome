@@ -24,6 +24,7 @@ public final class AudioEngineManager {
     public init(
         sampleRate: Double = 48_000,
         layerGains: LayerGains = .default,
+        layerSounds: LayerSounds = .default,
         outputSelection: AudioOutputSelection = .systemDefault
     ) {
         self.engine = AVAudioEngine()
@@ -31,7 +32,7 @@ public final class AudioEngineManager {
         self.normalNode = AVAudioPlayerNode()
         self.subdivisionNode = AVAudioPlayerNode()
         self.polyrhythmNode = AVAudioPlayerNode()
-        self.clickGenerator = ClickGenerator(sampleRate: sampleRate)
+        self.clickGenerator = ClickGenerator(sampleRate: sampleRate, layerSounds: layerSounds)
         self.silenceBuffer = Self.makeSilenceBuffer(format: clickGenerator.format)
         self.outputSelection = outputSelection
         configureGraph()
@@ -96,6 +97,10 @@ public final class AudioEngineManager {
         normalNode.volume = gains.normal
         subdivisionNode.volume = gains.subdivision
         polyrhythmNode.volume = gains.polyrhythm
+    }
+
+    public func updateSounds(_ sounds: LayerSounds) {
+        clickGenerator.updateSounds(sounds)
     }
 
     private func configureGraph() {

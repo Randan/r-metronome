@@ -63,6 +63,7 @@ public final class MetronomeTransport: @unchecked Sendable {
         let engine = AudioEngineManager(
             sampleRate: configuration.sampleRate,
             layerGains: state.layerGains,
+            layerSounds: state.layerSounds,
             outputSelection: state.outputSelection
         )
         let scheduler = MetronomeScheduler(sampleRate: configuration.sampleRate, startSampleTime: 0, state: state)
@@ -103,6 +104,7 @@ public final class MetronomeTransport: @unchecked Sendable {
         scheduleRevision += 1
         let revision = scheduleRevision
         audioEngine?.updateGains(state.layerGains)
+        audioEngine?.updateSounds(state.layerSounds)
         let scheduler = scheduler
         let engine = audioEngine
         scheduledThroughSample = upperBound

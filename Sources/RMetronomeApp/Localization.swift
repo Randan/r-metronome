@@ -121,9 +121,11 @@ enum L {
     static var tap: String { text("Tap") }
     static var reset: String { text("Reset") }
     static var settings: String { text("Settings") }
-    static var visibility: String { text("Visibility") }
+    static var sections: String { text("Sections") }
     static var language: String { text("Language") }
     static var theme: String { text("Theme") }
+    static var saveSettings: String { text("Save Current Settings") }
+    static var resetToFactorySettings: String { text("Reset to Factory Settings") }
     static var lightTheme: String { text("Light") }
     static var darkTheme: String { text("Dark") }
     static var english: String { text("English") }
@@ -135,6 +137,8 @@ enum L {
     static var latencyUnknown: String { text("latency unknown") }
     static var wireless: String { text("wireless") }
     static var ready: String { text("Ready") }
+    static var settingsSaved: String { text("Settings saved") }
+    static var factorySettingsRestored: String { text("Factory settings restored") }
     static var tapAgain: String { text("Tap again") }
     static var deviceQueryFailed: String { text("Device query failed") }
     static func playingBPM(_ bpm: Int) -> String { text("Playing %d BPM", bpm) }

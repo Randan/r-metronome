@@ -21,6 +21,10 @@ struct AppSettings: Codable {
     var normalGain: Double
     var subdivisionGain: Double
     var polyrhythmGain: Double
+    var accentSound: MetronomeSound?
+    var normalSound: MetronomeSound?
+    var subdivisionSound: MetronomeSound?
+    var polyrhythmSound: MetronomeSound?
     var selectedOutputDeviceID: UInt32?
     var selectedChannelPair: ChannelPair?
     var pendulumMode: PendulumMode?

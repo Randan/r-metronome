@@ -9,6 +9,7 @@ public struct MetronomeState: Codable, Equatable, Sendable {
     public var tempoRamp: TempoRamp?
     public var polyrhythm: PolyrhythmSettings?
     public var layerGains: LayerGains
+    public var layerSounds: LayerSounds
     public var outputSelection: AudioOutputSelection
     public var isPlaying: Bool
 
@@ -21,6 +22,7 @@ public struct MetronomeState: Codable, Equatable, Sendable {
         tempoRamp: TempoRamp? = nil,
         polyrhythm: PolyrhythmSettings? = nil,
         layerGains: LayerGains = .default,
+        layerSounds: LayerSounds = .default,
         outputSelection: AudioOutputSelection = .systemDefault,
         isPlaying: Bool = false
     ) {
@@ -33,6 +35,7 @@ public struct MetronomeState: Codable, Equatable, Sendable {
         self.tempoRamp = tempoRamp
         self.polyrhythm = polyrhythm
         self.layerGains = layerGains
+        self.layerSounds = layerSounds
         self.outputSelection = outputSelection
         self.isPlaying = isPlaying
     }
@@ -55,6 +58,75 @@ public struct LayerGains: Codable, Equatable, Sendable {
 
     private static func clamp(_ value: Float) -> Float {
         min(max(value, 0), 1)
+    }
+}
+
+public enum MetronomeSound: String, Codable, CaseIterable, Sendable {
+    case click
+    case woodblock
+    case cowbell
+    case beep
+    case clave
+    case rimshot
+    case hiHat
+    case bell
+    case shaker
+
+    public var title: String {
+        switch self {
+        case .click:
+            "Click"
+        case .woodblock:
+            "Woodblock"
+        case .cowbell:
+            "Cowbell"
+        case .beep:
+            "Beep"
+        case .clave:
+            "Clave"
+        case .rimshot:
+            "Rimshot"
+        case .hiHat:
+            "Hi-hat"
+        case .bell:
+            "Bell"
+        case .shaker:
+            "Shaker"
+        }
+    }
+}
+
+public struct LayerSounds: Codable, Equatable, Sendable {
+    public var accent: MetronomeSound
+    public var normal: MetronomeSound
+    public var subdivision: MetronomeSound
+    public var polyrhythm: MetronomeSound
+
+    public init(
+        accent: MetronomeSound = .beep,
+        normal: MetronomeSound = .click,
+        subdivision: MetronomeSound = .clave,
+        polyrhythm: MetronomeSound = .cowbell
+    ) {
+        self.accent = accent
+        self.normal = normal
+        self.subdivision = subdivision
+        self.polyrhythm = polyrhythm
+    }
+
+    public static let `default` = LayerSounds()
+
+    public func sound(for layer: ClickEvent.Layer) -> MetronomeSound {
+        switch layer {
+        case .accent:
+            accent
+        case .normal:
+            normal
+        case .subdivision:
+            subdivision
+        case .polyrhythm:
+            polyrhythm
+        }
     }
 }
 

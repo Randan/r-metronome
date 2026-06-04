@@ -23,6 +23,10 @@ final class MetronomeViewModel: ObservableObject {
     var normalGain: Double = 0.8
     var subdivisionGain: Double = 0.6
     var polyrhythmGain: Double = 0.7
+    var accentSound: MetronomeSound = .beep
+    var normalSound: MetronomeSound = .click
+    var subdivisionSound: MetronomeSound = .clave
+    var polyrhythmSound: MetronomeSound = .cowbell
     var outputDevices: [AudioOutputDevice] = []
     var selectedOutputDeviceID: UInt32?
     var selectedChannelPair = ChannelPair.stereoMain
@@ -57,6 +61,44 @@ final class MetronomeViewModel: ObservableObject {
     private let transport = MetronomeTransport()
     private var tapTimes: [Date] = []
     private let settingsKey = "r-metronome.settings.v1"
+    private let savedSettingsKey = "r-metronome.saved-settings.v1"
+
+    private static let factorySettings = AppSettings(
+        bpm: 120,
+        beatsPerMeasure: 4,
+        beatUnit: 4,
+        groupingText: "",
+        patternText: "",
+        subdivision: .none,
+        muteEveryOtherMeasure: false,
+        tempoRampEnabled: false,
+        rampStep: 5,
+        rampEveryMeasures: 4,
+        rampMaximumBPM: 180,
+        polyrhythmEnabled: false,
+        polyrhythmBPM: 180,
+        polyrhythmBeats: 3,
+        accentGain: 1.0,
+        normalGain: 0.8,
+        subdivisionGain: 0.6,
+        polyrhythmGain: 0.7,
+        accentSound: .beep,
+        normalSound: .click,
+        subdivisionSound: .clave,
+        polyrhythmSound: .cowbell,
+        selectedOutputDeviceID: nil,
+        selectedChannelPair: .stereoMain,
+        pendulumMode: .swing,
+        automaticLatencyCompensation: true,
+        manualLatencyCompensationMilliseconds: 0,
+        selectedLanguage: .system,
+        selectedTheme: .system,
+        showPendulumSection: true,
+        showPatternSection: true,
+        showPracticeSection: true,
+        showMixerSection: true,
+        showOutputSection: true
+    )
 
     init() {
         loadSettings()
@@ -287,6 +329,22 @@ final class MetronomeViewModel: ObservableObject {
         applyChangedTiming()
     }
 
+    func saveCurrentSettingsAsResetPoint() {
+        saveSettings()
+        saveCurrentSettings(to: savedSettingsKey)
+        status = L.settingsSaved
+    }
+
+    func resetToSavedSettings() {
+        applySettings(loadSettings(from: savedSettingsKey) ?? Self.factorySettings)
+    }
+
+    func resetToFactorySettings() {
+        applySettings(Self.factorySettings)
+        saveCurrentSettings(to: savedSettingsKey)
+        status = L.factorySettingsRestored
+    }
+
     private func applyChangedOutput() {
         saveSettings()
         guard isPlaying else { return }
@@ -298,13 +356,13 @@ final class MetronomeViewModel: ObservableObject {
     }
 
     private func loadSettings() {
-        guard
-            let data = UserDefaults.standard.data(forKey: settingsKey),
-            let settings = try? JSONDecoder().decode(AppSettings.self, from: data)
-        else {
-            return
-        }
+        guard let settings = loadSettings(from: settingsKey) else { return }
 
+        applySettings(settings, persists: false)
+    }
+
+    private func applySettings(_ settings: AppSettings, persists: Bool = true) {
+        let shouldRestart = isPlaying
         bpm = settings.bpm
         beatsPerMeasure = settings.beatsPerMeasure
         beatUnit = settings.beatUnit
@@ -323,6 +381,10 @@ final class MetronomeViewModel: ObservableObject {
         normalGain = settings.normalGain
         subdivisionGain = settings.subdivisionGain
         polyrhythmGain = settings.polyrhythmGain
+        accentSound = settings.accentSound ?? .beep
+        normalSound = settings.normalSound ?? .click
+        subdivisionSound = settings.subdivisionSound ?? .clave
+        polyrhythmSound = settings.polyrhythmSound ?? .cowbell
         selectedOutputDeviceID = settings.selectedOutputDeviceID
         selectedChannelPair = settings.selectedChannelPair ?? .stereoMain
         pendulumMode = settings.pendulumMode ?? .swing
@@ -335,10 +397,42 @@ final class MetronomeViewModel: ObservableObject {
         showOutputSection = settings.showOutputSection ?? true
         selectedTheme = settings.selectedTheme ?? .system
         selectedLanguage = settings.selectedLanguage ?? .system
+
+        if persists {
+            saveSettings()
+            if shouldRestart {
+                start()
+            } else {
+                refreshLocalizedStatus()
+            }
+        }
     }
 
     private func saveSettings() {
-        let settings = AppSettings(
+        saveCurrentSettings(to: settingsKey)
+    }
+
+    private func saveCurrentSettings(to key: String) {
+        let settings = currentSettings
+
+        if let data = try? JSONEncoder().encode(settings) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    private func loadSettings(from key: String) -> AppSettings? {
+        guard
+            let data = UserDefaults.standard.data(forKey: key),
+            let settings = try? JSONDecoder().decode(AppSettings.self, from: data)
+        else {
+            return nil
+        }
+
+        return settings
+    }
+
+    private var currentSettings: AppSettings {
+        AppSettings(
             bpm: bpm,
             beatsPerMeasure: beatsPerMeasure,
             beatUnit: beatUnit,
@@ -357,6 +451,10 @@ final class MetronomeViewModel: ObservableObject {
             normalGain: normalGain,
             subdivisionGain: subdivisionGain,
             polyrhythmGain: polyrhythmGain,
+            accentSound: accentSound,
+            normalSound: normalSound,
+            subdivisionSound: subdivisionSound,
+            polyrhythmSound: polyrhythmSound,
             selectedOutputDeviceID: selectedOutputDeviceID,
             selectedChannelPair: selectedChannelPair,
             pendulumMode: pendulumMode,
@@ -370,10 +468,6 @@ final class MetronomeViewModel: ObservableObject {
             showMixerSection: showMixerSection,
             showOutputSection: showOutputSection
         )
-
-        if let data = try? JSONEncoder().encode(settings) {
-            UserDefaults.standard.set(data, forKey: settingsKey)
-        }
     }
 
     private func makePattern() throws -> RMetronomeCore.Pattern {
@@ -417,6 +511,12 @@ final class MetronomeViewModel: ObservableObject {
             subdivision: 0.6,
             polyrhythm: 0.7
         )
+        let effectiveLayerSounds = showMixerSection ? LayerSounds(
+            accent: accentSound,
+            normal: normalSound,
+            subdivision: subdivisionSound,
+            polyrhythm: polyrhythmSound
+        ) : .default
         let effectiveOutputSelection = showOutputSection ? AudioOutputSelection(
             deviceID: selectedOutputDeviceID,
             channelPair: selectedChannelPair
@@ -431,6 +531,7 @@ final class MetronomeViewModel: ObservableObject {
             tempoRamp: effectiveTempoRamp,
             polyrhythm: effectivePolyrhythm,
             layerGains: effectiveLayerGains,
+            layerSounds: effectiveLayerSounds,
             outputSelection: effectiveOutputSelection,
             isPlaying: isPlaying
         )

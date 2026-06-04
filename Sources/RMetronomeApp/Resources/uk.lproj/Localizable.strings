@@ -38,9 +38,11 @@
 "Tap" = "Tap";
 "Reset" = "Скинути";
 "Settings" = "Налаштування";
-"Visibility" = "Видимість";
+"Sections" = "Розділи";
 "Language" = "Мова";
 "Theme" = "Тема";
+"Save Current Settings" = "Зберегти поточні налаштування";
+"Reset to Factory Settings" = "Скинути до заводських налаштувань";
 "Light" = "Світла";
 "Dark" = "Темна";
 "English" = "English";
@@ -59,6 +61,8 @@
 "%d ms reported" = "%d мс повідомлено";
 "%@, %@" = "%@, %@";
 "Ready" = "Готово";
+"Settings saved" = "Налаштування збережено";
+"Factory settings restored" = "Заводські налаштування відновлено";
 "Audio error: %@" = "Помилка звуку: %@";
 "Pattern error: %@" = "Помилка патерну: %@";
 "%@ (%d ch)" = "%@ (%d кн)";

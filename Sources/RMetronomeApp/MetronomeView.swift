@@ -9,7 +9,6 @@ struct MetronomeView: View {
     }
 
     private enum CollapsibleSection: Hashable {
-        case pendulum
         case pattern
         case practice
         case mixer
@@ -22,13 +21,7 @@ struct MetronomeView: View {
     }
 
     @StateObject private var viewModel = MetronomeViewModel()
-    @State private var expandedSections: Set<CollapsibleSection> = [
-        .pendulum,
-        .pattern,
-        .practice,
-        .mixer,
-        .output
-    ]
+    @State private var activeSection: CollapsibleSection? = .pattern
     @State private var activeScreen: ActiveScreen = .main
     @FocusState private var focusedField: FocusedField?
 
@@ -176,7 +169,7 @@ struct MetronomeView: View {
     }
 
     private var patternPanel: some View {
-        section(L.pattern, collapsible: .pattern) {
+        tabPanel {
             VStack(spacing: 12) {
                 controlRow(L.meter) {
                     HStack(spacing: 14) {
@@ -242,7 +235,7 @@ struct MetronomeView: View {
     }
 
     private var practicePanel: some View {
-        section(L.practice, collapsible: .practice) {
+        tabPanel {
             VStack(spacing: 12) {
                 controlRow(L.muteEveryOtherMeasure) {
                     Toggle("", isOn: $viewModel.muteEveryOtherMeasure)
@@ -289,18 +282,18 @@ struct MetronomeView: View {
     }
 
     private var mixerPanel: some View {
-        section(L.mixer, collapsible: .mixer) {
+        tabPanel {
             VStack(spacing: 10) {
-                gainSlider(L.accent, value: $viewModel.accentGain)
-                gainSlider(L.normal, value: $viewModel.normalGain)
-                gainSlider(L.subdivision, value: $viewModel.subdivisionGain)
-                gainSlider(L.polyrhythm, value: $viewModel.polyrhythmGain)
+                gainSlider(L.accent, value: $viewModel.accentGain, sound: $viewModel.accentSound)
+                gainSlider(L.normal, value: $viewModel.normalGain, sound: $viewModel.normalSound)
+                gainSlider(L.subdivision, value: $viewModel.subdivisionGain, sound: $viewModel.subdivisionSound)
+                gainSlider(L.polyrhythm, value: $viewModel.polyrhythmGain, sound: $viewModel.polyrhythmSound)
             }
         }
     }
 
     private var outputPanel: some View {
-        section(L.output, collapsible: .output) {
+        tabPanel {
             VStack(spacing: 12) {
                 controlRow(L.device) {
                     PopupSelector(
@@ -442,25 +435,10 @@ struct MetronomeView: View {
             .padding(.bottom, 16)
 
             Group {
-                if scrollableSectionsHeight > 0 {
-                    ScrollView(.vertical, showsIndicators: scrollableSectionsHeight > maxScrollableSectionsHeight) {
-                        VStack(spacing: sectionSpacing) {
-                            if viewModel.showPatternSection {
-                                patternPanel
-                            }
-                            if viewModel.showPracticeSection {
-                                practicePanel
-                            }
-                            if viewModel.showMixerSection {
-                                mixerPanel
-                            }
-                            if viewModel.showOutputSection {
-                                outputPanel
-                            }
-                        }
+                if lowerSectionsHeight > 0 {
+                    lowerSectionTabs
                         .padding(20)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                    }
                 } else {
                     Spacer(minLength: 0)
                 }
@@ -518,7 +496,7 @@ struct MetronomeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        sectionHeader(L.visibility, collapsible: nil, isExpanded: true)
+                        sectionHeader(L.sections, collapsible: nil, isExpanded: true)
 
                         controlRow(L.pendulum) {
                             Toggle("", isOn: $viewModel.showPendulumSection)
@@ -547,6 +525,18 @@ struct MetronomeView: View {
                         }
                     }
                     .padding(.top, 10)
+
+                    HStack(spacing: 12) {
+                        Button(L.saveSettings) {
+                            viewModel.saveCurrentSettingsAsResetPoint()
+                        }
+
+                        Button(L.resetToFactorySettings) {
+                            viewModel.resetToFactorySettings()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 8)
                 }
                 .padding(.horizontal, 30)
                 .padding(.top, 20)
@@ -570,12 +560,96 @@ struct MetronomeView: View {
         .onChange(of: viewModel.showOutputSection) { _, _ in viewModel.applySectionVisibilityChange() }
     }
 
+    private var lowerSectionTabs: some View {
+        VStack(spacing: 10) {
+            Picker("", selection: lowerSectionBinding) {
+                ForEach(visibleSections, id: \.self) { section in
+                    Text(sectionTitle(section)).tag(Optional(section))
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+
+            if let activeSection, visibleSections.contains(activeSection) {
+                activeSectionPanel(activeSection)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    private var visibleSections: [CollapsibleSection] {
+        var sections: [CollapsibleSection] = []
+
+        if viewModel.showPatternSection {
+            sections.append(.pattern)
+        }
+        if viewModel.showPracticeSection {
+            sections.append(.practice)
+        }
+        if viewModel.showMixerSection {
+            sections.append(.mixer)
+        }
+        if viewModel.showOutputSection {
+            sections.append(.output)
+        }
+
+        return sections
+    }
+
+    private var lowerSectionBinding: Binding<CollapsibleSection?> {
+        Binding {
+            activeSection
+        } set: { selectedSection in
+            withAnimation(.easeInOut(duration: 0.16)) {
+                activeSection = activeSection == selectedSection ? nil : selectedSection
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func activeSectionPanel(_ section: CollapsibleSection) -> some View {
+        switch section {
+        case .pattern:
+            patternPanel
+        case .practice:
+            practicePanel
+        case .mixer:
+            mixerPanel
+        case .output:
+            outputPanel
+        }
+    }
+
+    private func sectionTitle(_ section: CollapsibleSection) -> String {
+        switch section {
+        case .pattern:
+            L.pattern
+        case .practice:
+            L.practice
+        case .mixer:
+            L.mixer
+        case .output:
+            L.output
+        }
+    }
+
+    private func tabPanel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            content()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
     private func section<Content: View>(
         _ title: String,
         collapsible: CollapsibleSection? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        let isExpanded = collapsible.map { expandedSections.contains($0) } ?? true
+        let isExpanded = collapsible.map { activeSection == $0 } ?? true
 
         return VStack(alignment: .leading, spacing: 12) {
             sectionHeader(title, collapsible: collapsible, isExpanded: isExpanded)
@@ -620,10 +694,8 @@ struct MetronomeView: View {
     }
 
     private func toggleSection(_ section: CollapsibleSection) {
-        if expandedSections.contains(section) {
-            expandedSections.remove(section)
-        } else {
-            expandedSections.insert(section)
+        withAnimation(.easeInOut(duration: 0.16)) {
+            activeSection = activeSection == section ? nil : section
         }
     }
 
@@ -667,14 +739,23 @@ struct MetronomeView: View {
         }
     }
 
-    private func gainSlider(_ title: String, value: Binding<Double>) -> some View {
+    private func gainSlider(_ title: String, value: Binding<Double>, sound: Binding<MetronomeSound>) -> some View {
         controlRow(title) {
-            HStack {
+            HStack(spacing: 12) {
                 Slider(value: value, in: 0...1)
                     .onChange(of: value.wrappedValue) { _, _ in viewModel.applyChangedTiming() }
                 Text("\(Int((value.wrappedValue * 100).rounded()))%")
                     .monospacedDigit()
                     .frame(width: 44, alignment: .trailing)
+                PopupSelector(
+                    selection: sound,
+                    options: MetronomeSound.allCases,
+                    title: \.title
+                ) { title in
+                    Text(title)
+                }
+                .frame(width: 170)
+                .onChange(of: sound.wrappedValue) { _, _ in viewModel.applyChangedTiming() }
             }
         }
     }
@@ -702,29 +783,7 @@ struct MetronomeView: View {
     }
 
     private func reset() {
-        viewModel.bpm = 120
-        viewModel.beatsPerMeasure = 4
-        viewModel.beatUnit = 4
-        viewModel.groupingText = ""
-        viewModel.patternText = ""
-        viewModel.subdivision = .none
-        viewModel.muteEveryOtherMeasure = false
-        viewModel.tempoRampEnabled = false
-        viewModel.rampStep = 5
-        viewModel.rampEveryMeasures = 4
-        viewModel.rampMaximumBPM = 180
-        viewModel.polyrhythmEnabled = false
-        viewModel.polyrhythmBPM = 180
-        viewModel.polyrhythmBeats = 3
-        viewModel.accentGain = 1.0
-        viewModel.normalGain = 0.8
-        viewModel.subdivisionGain = 0.6
-        viewModel.polyrhythmGain = 0.7
-        viewModel.pendulumMode = .swing
-        viewModel.automaticLatencyCompensation = true
-        viewModel.manualLatencyCompensationMilliseconds = 0
-        viewModel.selectOutputDevice(nil)
-        viewModel.applyChangedTiming()
+        viewModel.resetToSavedSettings()
     }
 
     private func clearFocus() {
@@ -766,7 +825,7 @@ struct MetronomeView: View {
 
     private var mainWindowHeight: CGFloat {
         let fixedHeight = headerHeight + tempoHeight + (viewModel.showPendulumSection ? pendulumHeight : 0) + footerHeight
-        let desiredHeight = fixedHeight + scrollableSectionsHeight
+        let desiredHeight = fixedHeight + lowerSectionsHeight
         return min(Self.maxWindowHeight, max(fixedHeight, desiredHeight))
     }
 
@@ -774,30 +833,36 @@ struct MetronomeView: View {
         min(Self.maxWindowHeight, headerHeight + settingsContentHeight + versionFooterHeight)
     }
 
-    private var scrollableSectionsHeight: CGFloat {
-        let visibleHeights = [
-            sectionHeight(.pattern, isVisible: viewModel.showPatternSection, expandedHeight: 194),
-            sectionHeight(.practice, isVisible: viewModel.showPracticeSection, expandedHeight: 182),
-            sectionHeight(.mixer, isVisible: viewModel.showMixerSection, expandedHeight: 134),
-            sectionHeight(.output, isVisible: viewModel.showOutputSection, expandedHeight: 219)
-        ]
-        let contentHeight = visibleHeights.reduce(0, +)
-        guard contentHeight > 0 else { return 0 }
-        let visibleCount = visibleHeights.filter { $0 > 0 }.count
-        return contentHeight + CGFloat(max(0, visibleCount - 1)) * sectionSpacing + 40
+    private var lowerSectionsHeight: CGFloat {
+        guard !visibleSections.isEmpty else { return 0 }
+
+        let activePanelHeight = activeSection.map { section in
+            visibleSections.contains(section) ? sectionHeight(section) : 0
+        } ?? 0
+        let contentSpacing: CGFloat = activePanelHeight > 0 ? 10 : 0
+
+        return sectionTabsHeight + contentSpacing + activePanelHeight + 40
     }
 
     private var headerHeight: CGFloat { 67 }
     private var footerHeight: CGFloat { 74 }
     private var tempoHeight: CGFloat { 190 }
     private var pendulumHeight: CGFloat { indicatorHeight + 98 }
-    private var settingsContentHeight: CGFloat { 365 }
+    private var settingsContentHeight: CGFloat { 407 }
     private var versionFooterHeight: CGFloat { 42 }
-    private var sectionSpacing: CGFloat { 0 }
+    private var sectionTabsHeight: CGFloat { 38 }
 
-    private func sectionHeight(_ section: CollapsibleSection, isVisible: Bool, expandedHeight: CGFloat) -> CGFloat {
-        guard isVisible else { return 0 }
-        return expandedSections.contains(section) ? expandedHeight : 38
+    private func sectionHeight(_ section: CollapsibleSection) -> CGFloat {
+        switch section {
+        case .pattern:
+            190
+        case .practice:
+            250
+        case .mixer:
+            190
+        case .output:
+            300
+        }
     }
 }
 

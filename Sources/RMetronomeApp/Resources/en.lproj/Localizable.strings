@@ -38,9 +38,11 @@
 "Tap" = "Tap";
 "Reset" = "Reset";
 "Settings" = "Settings";
-"Visibility" = "Visibility";
+"Sections" = "Sections";
 "Language" = "Language";
 "Theme" = "Theme";
+"Save Current Settings" = "Save Current Settings";
+"Reset to Factory Settings" = "Reset to Factory Settings";
 "Light" = "Light";
 "Dark" = "Dark";
 "English" = "English";
@@ -59,6 +61,8 @@
 "%d ms reported" = "%d ms reported";
 "%@, %@" = "%@, %@";
 "Ready" = "Ready";
+"Settings saved" = "Settings saved";
+"Factory settings restored" = "Factory settings restored";
 "Audio error: %@" = "Audio error: %@";
 "Pattern error: %@" = "Pattern error: %@";
 "%@ (%d ch)" = "%@ (%d ch)";
