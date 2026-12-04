@@ -383,6 +383,8 @@ public struct MIDIImportResult: Equatable, Sendable {
 
     public var content: Content
     public var warnings: [Warning]
+    /// Length of the file in bars of its first time signature (at least 1).
+    public var lengthBars: Int = 1
 }
 
 public enum MIDIImport {
@@ -420,11 +422,12 @@ public enum MIDIImport {
 
         let first = signatures[0]
         let firstSignature = TimeSignature(beatsPerMeasure: first.numerator, beatUnit: first.denominator)
+        let fileBars = max(1, Int((Double(info.lengthTicks) / Double(barTicks(of: ppq, first))).rounded()))
 
         func single() -> MIDIImportResult {
             let bpm = beatBPM(tempos[0].microsecondsPerQuarter, denominator: first.denominator)
             if let clamped { warnings.append(.bpmClamped(original: clamped.original, applied: clamped.applied)) }
-            return MIDIImportResult(content: .single(bpm: bpm, timeSignature: firstSignature), warnings: warnings)
+            return MIDIImportResult(content: .single(bpm: bpm, timeSignature: firstSignature), warnings: warnings, lengthBars: fileBars)
         }
 
         if tempos.count == 1, signatures.count == 1 { return single() }
@@ -523,12 +526,13 @@ public enum MIDIImport {
             if let clamped { warnings.append(.bpmClamped(original: clamped.original, applied: clamped.applied)) }
             return MIDIImportResult(
                 content: .single(bpm: only.startBPM, timeSignature: only.timeSignature),
-                warnings: warnings
+                warnings: warnings,
+                lengthBars: only.bars
             )
         }
 
         if let clamped { warnings.append(.bpmClamped(original: clamped.original, applied: clamped.applied)) }
-        return MIDIImportResult(content: .program(PhaseProgram(phases: phases)), warnings: warnings)
+        return MIDIImportResult(content: .program(PhaseProgram(phases: phases)), warnings: warnings, lengthBars: phases.reduce(0) { $0 + $1.bars })
     }
 
     private static func barTicks(of ppq: Int, _ signature: MIDITimeSignatureEvent) -> Int {

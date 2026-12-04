@@ -143,3 +143,9 @@
 "Tempo %d BPM is out of range, using %d" = "Темп %d BPM поза діапазоном, взято %d";
 "%d changes were moved to the nearest bar line" = "Змін зсунуто до найближчої тактової риски: %d";
 "Too many tempo changes (%d), only the first tempo was used" = "Забагато змін темпу (%d), взято лише перший темп";
+"The whole program will be exported: %d bars, %@" = "Буде експортовано всю програму: %d тактів, %@";
+"The file has one tempo: %d BPM, %d/%d" = "У файлі один темп: %d BPM, %d/%d";
+"Add it as a new phase, or just set the tempo and meter?" = "Додати його як нову фазу чи просто поставити темп і розмір?";
+"Add as Phase" = "Додати фазою";
+"Set Tempo and Meter" = "Поставити темп і розмір";
+"Phases are on, so this tempo is used only after you turn them off" = "Фази ввімкнені, тож цей темп спрацює лише після їх вимкнення";

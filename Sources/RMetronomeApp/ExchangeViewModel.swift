@@ -7,43 +7,61 @@ struct MIDIImportOutcome {
     var warnings: [String]
 }
 
-extension MetronomeViewModel {
-    func importMIDI(from url: URL) throws -> MIDIImportOutcome {
-        let data = try Data(contentsOf: url)
-        let info = try StandardMIDIFile.parse(data)
-        let result = MIDIImport.result(from: info)
+enum MIDISingleChoice {
+    case setTempoAndMeter
+    case addAsPhase
+}
 
+extension MetronomeViewModel {
+    func readMIDI(from url: URL) throws -> MIDIImportResult {
+        let info = try StandardMIDIFile.parse(try Data(contentsOf: url))
+        return MIDIImport.result(from: info)
+    }
+
+    /// Applies an imported file. `choice` matters only for a file without
+    /// tempo changes; a file with changes is appended to the phase list.
+    func applyMIDI(_ result: MIDIImportResult, choice: MIDISingleChoice) -> MIDIImportOutcome {
+        var warnings = result.warnings.map(Self.describe)
         let message: String
+
         switch result.content {
         case let .single(bpm: tempo, timeSignature: signature):
-            self.bpm = tempo
-            beatsPerMeasure = signature.beatsPerMeasure
-            beatUnit = signature.beatUnit
-            groupingText = ""
-            patternText = ""
-            phasesEnabled = false
-            message = L.importedSingle(Int(tempo.rounded()), signature.beatsPerMeasure, signature.beatUnit)
+            switch choice {
+            case .setTempoAndMeter:
+                self.bpm = tempo
+                beatsPerMeasure = signature.beatsPerMeasure
+                beatUnit = signature.beatUnit
+                groupingText = ""
+                patternText = ""
+                message = L.importedSingle(Int(tempo.rounded()), signature.beatsPerMeasure, signature.beatUnit)
+                if activePhaseProgram != nil { warnings.append(L.importTempoUsedWithoutPhases) }
+            case .addAsPhase:
+                phases.append(TempoPhase(timeSignature: signature, bars: result.lengthBars, startBPM: tempo))
+                phasesEnabled = true
+                showPhasesSection = true
+                message = L.importedPhases(1)
+            }
         case let .program(program):
-            phases = program.phases
+            phases.append(contentsOf: program.phases)
             phasesEnabled = true
             showPhasesSection = true
             message = L.importedPhases(program.phases.count)
         }
         applyChangedTiming()
-
-        let warnings = result.warnings.map { warning -> String in
-            switch warning {
-            case .noTempoInFile:
-                L.midiNoTempo
-            case let .bpmClamped(original, applied):
-                L.midiBPMClamped(Int(original.rounded()), Int(applied.rounded()))
-            case let .changesMovedToBarLines(count):
-                L.midiMovedToBarLines(count)
-            case let .tooManyTempoChanges(count):
-                L.midiTooManyChanges(count)
-            }
-        }
         return MIDIImportOutcome(message: message, warnings: warnings)
+    }
+
+    private static func describe(_ warning: MIDIImportResult.Warning) -> String {
+        switch warning {
+        case .noTempoInFile:
+            L.midiNoTempo
+        case let .bpmClamped(original, applied):
+            L.midiBPMClamped(Int(original.rounded()), Int(applied.rounded()))
+        case let .changesMovedToBarLines(count):
+            L.midiMovedToBarLines(count)
+        case let .tooManyTempoChanges(count):
+            L.midiTooManyChanges(count)
+        }
     }
 
     static func describeMIDIError(_ error: Error) -> String {

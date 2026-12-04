@@ -4,14 +4,22 @@ struct AppThemeModifier: ViewModifier {
     var theme: AppTheme
 
     func body(content: Content) -> some View {
-        // One stable view tree for every theme (no per-theme branches), and
-        // the app appearance is set explicitly so that returning to "system"
-        // does not depend on SwiftUI clearing the previous window appearance.
+        // The appearance is set on the app and on every window explicitly.
+        // `preferredColorScheme(nil)` does not clear an appearance SwiftUI
+        // gave the window earlier, so "system" would stay light or dark.
         content
-            .preferredColorScheme(theme.colorScheme)
             .onChange(of: theme, initial: true) {
-                NSApp.appearance = theme.appearance
+                Self.apply(theme)
+                DispatchQueue.main.async { Self.apply(theme) }
             }
+    }
+
+    @MainActor
+    static func apply(_ theme: AppTheme) {
+        NSApp.appearance = theme.appearance
+        for window in NSApp.windows {
+            window.appearance = theme.appearance
+        }
     }
 }
 

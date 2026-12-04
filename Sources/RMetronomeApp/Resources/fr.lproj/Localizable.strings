@@ -143,3 +143,9 @@
 "Tempo %d BPM is out of range, using %d" = "Tempo %d BPM hors limites, %d utilisé";
 "%d changes were moved to the nearest bar line" = "%d changements déplacés à la barre de mesure la plus proche";
 "Too many tempo changes (%d), only the first tempo was used" = "Trop de changements de tempo (%d), seul le premier est utilisé";
+"The whole program will be exported: %d bars, %@" = "Tout le programme sera exporté : %d mesures, %@";
+"The file has one tempo: %d BPM, %d/%d" = "Le fichier a un seul tempo : %d BPM, %d/%d";
+"Add it as a new phase, or just set the tempo and meter?" = "L'ajouter comme nouvelle phase ou simplement régler le tempo et la mesure ?";
+"Add as Phase" = "Ajouter comme phase";
+"Set Tempo and Meter" = "Régler tempo et mesure";
+"Phases are on, so this tempo is used only after you turn them off" = "Les phases sont actives : ce tempo ne sera utilisé qu'après leur désactivation";

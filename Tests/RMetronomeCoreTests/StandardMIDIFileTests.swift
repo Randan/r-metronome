@@ -306,4 +306,12 @@ final class StandardMIDIFileTests: XCTestCase {
         XCTAssertEqual(program.phases[1].startBPM, 100, accuracy: 0.001)
         XCTAssertEqual(program.phases[1].endBPM, 130, accuracy: 0.001)
     }
+
+    func testSingleTempoFileReportsItsLengthInBars() throws {
+        let track = tempoEvent(delta: 0, microseconds: 500_000) + endOfTrack(delta: 3 * 1_920)
+        let result = MIDIImport.result(from: try StandardMIDIFile.parse(smf(tracks: [track])))
+
+        guard case .single = result.content else { return XCTFail("expected a single tempo") }
+        XCTAssertEqual(result.lengthBars, 3)
+    }
 }

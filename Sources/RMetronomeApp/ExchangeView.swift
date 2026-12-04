@@ -19,18 +19,33 @@ struct ExchangePanel: View {
         viewModel.exportState()
     }
 
+    /// Bars to export: the whole program when phases are on, else the typed length.
+    private var exportBars: Int {
+        viewModel.activePhaseProgram?.totalBars ?? bars
+    }
+
+    private static func secondsText(_ seconds: Double) -> String {
+        String(format: "%.2f", seconds) + " " + L.seconds.lowercased()
+    }
+
     private var maximumBars: Int {
         state.flatMap(ExportLength.maximumBars(for:)) ?? 9_999
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            lengthRow
+            if let program = viewModel.activePhaseProgram {
+                Text(L.wholeProgramExport(program.totalBars, Self.secondsText(program.totalSeconds)))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                lengthRow
 
-            Text(viewModel.activePhaseProgram != nil ? L.limitedByProgram : L.roundedUpToBars)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 131)
+                Text(L.roundedUpToBars)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 131)
+            }
 
             HStack(spacing: 10) {
                 Button(L.exportWAV) { exportWAV() }
@@ -160,7 +175,7 @@ struct ExchangePanel: View {
 
     private var baseFileName: String {
         if let program = viewModel.activePhaseProgram {
-            return "metronome_program_\(min(bars, program.totalBars))bars"
+            return "metronome_program_\(program.totalBars)bars"
         }
         let signature = "\(viewModel.beatsPerMeasure)-\(viewModel.beatUnit)"
         return "metronome_\(Int(viewModel.bpm.rounded()))bpm_\(signature)_\(bars)bars"
@@ -169,7 +184,7 @@ struct ExchangePanel: View {
     private func exportWAV() {
         guard let state else { return }
         guard let url = askForSaveLocation(name: "\(baseFileName).wav", type: .wav) else { return }
-        let bars = bars
+        let bars = exportBars
 
         isWorking = true
         Task {
@@ -191,7 +206,7 @@ struct ExchangePanel: View {
         guard let url = askForSaveLocation(name: "\(baseFileName).mid", type: Self.midiType) else { return }
 
         do {
-            let data = try StandardMIDIFile.export(state: state, bars: bars)
+            let data = try StandardMIDIFile.export(state: state, bars: exportBars)
             try data.write(to: url, options: .atomic)
             show(L.savedFile(url.lastPathComponent))
         } catch {
@@ -228,10 +243,37 @@ struct ExchangePanel: View {
 
     private func importMIDI(at url: URL) {
         do {
-            let outcome = try viewModel.importMIDI(from: url)
+            let result = try viewModel.readMIDI(from: url)
+            var choice = MIDISingleChoice.setTempoAndMeter
+
+            if case let .single(bpm: tempo, timeSignature: signature) = result.content {
+                guard let picked = askSingleImportChoice(bpm: tempo, signature: signature) else { return }
+                choice = picked
+            }
+
+            let outcome = viewModel.applyMIDI(result, choice: choice)
             show(outcome.message, warnings: outcome.warnings)
         } catch {
             show(L.importFailed(MetronomeViewModel.describeMIDIError(error)), isError: true)
+        }
+    }
+
+    /// A file without tempo changes: one new phase, or just the tempo and meter.
+    private func askSingleImportChoice(bpm: Double, signature: TimeSignature) -> MIDISingleChoice? {
+        let alert = NSAlert()
+        alert.messageText = L.importSingleTitle(Int(bpm.rounded()), signature.beatsPerMeasure, signature.beatUnit)
+        alert.informativeText = L.importSingleQuestion
+        alert.addButton(withTitle: L.addAsPhase)
+        alert.addButton(withTitle: L.setTempoAndMeter)
+        alert.addButton(withTitle: L.cancel)
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            return .addAsPhase
+        case .alertSecondButtonReturn:
+            return .setTempoAndMeter
+        default:
+            return nil
         }
     }
 

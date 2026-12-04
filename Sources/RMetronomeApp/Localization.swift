@@ -224,4 +224,10 @@ enum L {
     static func midiBPMClamped(_ original: Int, _ applied: Int) -> String { text("Tempo %d BPM is out of range, using %d", original, applied) }
     static func midiMovedToBarLines(_ count: Int) -> String { text("%d changes were moved to the nearest bar line", count) }
     static func midiTooManyChanges(_ count: Int) -> String { text("Too many tempo changes (%d), only the first tempo was used", count) }
+    static func wholeProgramExport(_ bars: Int, _ duration: String) -> String { text("The whole program will be exported: %d bars, %@", bars, duration) }
+    static func importSingleTitle(_ bpm: Int, _ beats: Int, _ unit: Int) -> String { text("The file has one tempo: %d BPM, %d/%d", bpm, beats, unit) }
+    static var importSingleQuestion: String { text("Add it as a new phase, or just set the tempo and meter?") }
+    static var addAsPhase: String { text("Add as Phase") }
+    static var setTempoAndMeter: String { text("Set Tempo and Meter") }
+    static var importTempoUsedWithoutPhases: String { text("Phases are on, so this tempo is used only after you turn them off") }
 }
