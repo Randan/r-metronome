@@ -8,6 +8,8 @@ public struct MetronomeState: Codable, Equatable, Sendable {
     public var muteTrainer: MuteTrainer?
     public var tempoRamp: TempoRamp?
     public var polyrhythm: PolyrhythmSettings?
+    /// When set, replaces `bpm`, `timeSignature`, `pattern` and `tempoRamp`.
+    public var phaseProgram: PhaseProgram?
     public var layerGains: LayerGains
     public var layerSounds: LayerSounds
     public var outputSelection: AudioOutputSelection
@@ -21,6 +23,7 @@ public struct MetronomeState: Codable, Equatable, Sendable {
         muteTrainer: MuteTrainer? = nil,
         tempoRamp: TempoRamp? = nil,
         polyrhythm: PolyrhythmSettings? = nil,
+        phaseProgram: PhaseProgram? = nil,
         layerGains: LayerGains = .default,
         layerSounds: LayerSounds = .default,
         outputSelection: AudioOutputSelection = .systemDefault,
@@ -34,6 +37,7 @@ public struct MetronomeState: Codable, Equatable, Sendable {
         self.muteTrainer = muteTrainer
         self.tempoRamp = tempoRamp
         self.polyrhythm = polyrhythm
+        self.phaseProgram = phaseProgram
         self.layerGains = layerGains
         self.layerSounds = layerSounds
         self.outputSelection = outputSelection
