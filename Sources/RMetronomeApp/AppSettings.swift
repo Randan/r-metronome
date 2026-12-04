@@ -1,5 +1,6 @@
 import Foundation
 import RMetronomeCore
+import AppKit
 import SwiftUI
 
 struct AppSettings: Codable {
@@ -66,6 +67,18 @@ enum AppTheme: String, Codable, CaseIterable, Identifiable {
             .light
         case .dark:
             .dark
+        }
+    }
+
+    /// `nil` means "follow the system".
+    var appearance: NSAppearance? {
+        switch self {
+        case .system:
+            nil
+        case .light:
+            NSAppearance(named: .aqua)
+        case .dark:
+            NSAppearance(named: .darkAqua)
         }
     }
 }

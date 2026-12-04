@@ -54,6 +54,7 @@ struct MetronomeView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .tint(.appAccent)
         .modifier(AppThemeModifier(theme: viewModel.selectedTheme))
+        .environment(\.locale, viewModel.currentLocale)
         .onAppear {
             viewModel.refreshDevices()
             viewModel.updater.startAutomaticChecks()

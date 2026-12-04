@@ -4,14 +4,14 @@ struct AppThemeModifier: ViewModifier {
     var theme: AppTheme
 
     func body(content: Content) -> some View {
-        switch theme {
-        case .system:
-            content
-        case .light:
-            content.preferredColorScheme(.light)
-        case .dark:
-            content.preferredColorScheme(.dark)
-        }
+        // One stable view tree for every theme (no per-theme branches), and
+        // the app appearance is set explicitly so that returning to "system"
+        // does not depend on SwiftUI clearing the previous window appearance.
+        content
+            .preferredColorScheme(theme.colorScheme)
+            .onChange(of: theme, initial: true) {
+                NSApp.appearance = theme.appearance
+            }
     }
 }
 
@@ -21,7 +21,13 @@ struct PopupSelector<Option: Hashable, LabelContent: View>: View {
     var title: (Option) -> String
     @ViewBuilder var label: (String) -> LabelContent
 
+    // Read so the dropdown is re-evaluated when the app language changes:
+    // its other inputs (binding, options, key path) stay equal, and SwiftUI
+    // would otherwise keep the old, untranslated title.
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        let _ = locale
         Menu {
             ForEach(options, id: \.self) { option in
                 Button {
