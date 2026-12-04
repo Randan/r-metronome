@@ -48,7 +48,9 @@ final class PhaseProgramTests: XCTestCase {
         XCTAssertEqual(timeline.beatBPM, [100, 105, 110, 115])
         XCTAssertEqual(timeline.beatStartSeconds[1], 0.6, accuracy: 1e-12)
         XCTAssertEqual(timeline.beatStartSeconds[2], 0.6 + 60.0 / 105.0, accuracy: 1e-12)
-        XCTAssertEqual(timeline.totalSeconds, 60.0 / 100 + 60.0 / 105 + 60.0 / 110 + 60.0 / 115, accuracy: 1e-12)
+        let beatSeconds: [Double] = [100.0, 105.0, 110.0, 115.0].map { 60.0 / $0 }
+        let expectedTotal: Double = beatSeconds.reduce(0, +)
+        XCTAssertEqual(timeline.totalSeconds, expectedTotal, accuracy: 1e-12)
 
         let events = scheduler(state(program.phases)).events(from: 0, through: 1_000_000)
         let expected = (0..<4).map { Int64((timeline.beatStartSeconds[$0] * sampleRate).rounded()) }
@@ -90,7 +92,8 @@ final class PhaseProgramTests: XCTestCase {
         let events = scheduler.events(from: 0, through: 1_000_000)
 
         // Beats play at 60 and 90 BPM: 1 s and 2/3 s long.
-        XCTAssertEqual(events.map(\.sampleTime), [0, 24_000, 48_000, 48_000 + 16_000])
+        let expectedSamples: [Int64] = [0, 24_000, 48_000, 64_000]
+        XCTAssertEqual(events.map(\.sampleTime), expectedSamples)
         XCTAssertEqual(events.map(\.layer), [.accent, .subdivision, .normal, .subdivision])
     }
 
@@ -112,10 +115,8 @@ final class PhaseProgramTests: XCTestCase {
         let events = scheduler.events(from: 0, through: 10_000_000).filter { $0.layer == .polyrhythm }
 
         // Measure 0 lasts 4 s, measure 1 lasts 2 s; three clicks each.
-        XCTAssertEqual(
-            events.map(\.sampleTime),
-            [0, 64_000, 128_000, 192_000, 192_000 + 32_000, 192_000 + 64_000]
-        )
+        let expectedSamples: [Int64] = [0, 64_000, 128_000, 192_000, 224_000, 256_000]
+        XCTAssertEqual(events.map(\.sampleTime), expectedSamples)
     }
 
     func testBarsCoveringSecondsRoundUp() {
