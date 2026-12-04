@@ -148,4 +148,40 @@ enum L {
     static func transportLatencySummary(_ transport: String, _ reported: String) -> String { text("%@, %@", transport, reported) }
     static func deviceNameWithChannels(_ name: String, channels: Int) -> String { text("%@ (%d ch)", name, channels) }
     static func appVersion(_ version: String, _ build: String) -> String { text("Version %@ (%@)", version, build) }
+    static var playlists: String { text("Playlists") }
+    static var newPlaylist: String { text("New Playlist") }
+    static var playlistNamePlaceholder: String { text("Playlist name") }
+    static var songNamePlaceholder: String { text("Song name") }
+    static var run: String { text("Run") }
+    static var duplicate: String { text("Duplicate") }
+    static var rename: String { text("Rename") }
+    static var delete: String { text("Delete") }
+    static var addSong: String { text("Add Current Settings") }
+    static var updateFromCurrentSettings: String { text("Update from Current Settings") }
+    static func songsCount(_ count: Int) -> String { text("%d songs", count) }
+    static var noPlaylists: String { text("No playlists yet") }
+    static var noSongs: String { text("No songs yet") }
+    static var exitPlaylist: String { text("Exit Playlist") }
+    static var cancel: String { text("Cancel") }
+    static var save: String { text("Save") }
+    static func duplicatedName(_ name: String) -> String { text("%@ copy", name) }
+    static var updates: String { text("Updates") }
+    static var autoCheck: String { text("Auto check") }
+    static var updateNever: String { text("Never") }
+    static var updateDaily: String { text("Daily") }
+    static var updateWeekly: String { text("Weekly") }
+    static var updateMonthly: String { text("Monthly") }
+    static var checkForUpdates: String { text("Check for Updates") }
+    static var installAndRestart: String { text("Install and Restart") }
+    static var checkingForUpdates: String { text("Checking…") }
+    static var upToDate: String { text("You have the latest version") }
+    static func updateAvailable(_ version: String) -> String { text("Version %@ is available", version) }
+    static var installingUpdate: String { text("Installing the update…") }
+    static var updateNotBundled: String { text("Updates work only in the packaged app") }
+    static func updateUnreachable(_ why: String) -> String { text("The update server did not answer (%@). Try again later.", why) }
+    static func updateBadFeed(_ why: String) -> String { text("The update server sent something unexpected (%@).", why) }
+    static func updateNeedsNewerSystem(_ version: String) -> String { text("The new version needs macOS %@ or later.", version) }
+    static var updateBadSignature: String { text("The downloaded update is not signed by the author. Nothing was installed.") }
+    static func updateBadImage(_ why: String) -> String { text("The downloaded update could not be opened (%@). Nothing was installed.", why) }
+    static func updateCannotInstall(_ why: String) -> String { text("The update could not be put in place (%@). The app was left as it was.", why) }
 }

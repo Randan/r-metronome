@@ -28,8 +28,8 @@ export XDG_CACHE_HOME="$ROOT_DIR/.build/cache"
 export CLANG_MODULE_CACHE_PATH="$ROOT_DIR/.build/clang-module-cache"
 mkdir -p "$XDG_CACHE_HOME" "$CLANG_MODULE_CACHE_PATH"
 
-BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
-MARKETING_VERSION="0.1.$BUILD_NUMBER"
+BUILD_NUMBER="${RMETRONOME_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+MARKETING_VERSION="${RMETRONOME_VERSION:-0.1.$BUILD_NUMBER}"
 
 BINARY_DIR="$(swift build -c release --show-bin-path)"
 swift build -c release --product "$PRODUCT_NAME"
@@ -119,6 +119,11 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
 </dict>
 </plist>
 PLIST

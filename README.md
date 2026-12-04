@@ -118,6 +118,25 @@ make dmg
 
 The generated package is written to `dist/RMetronome.dmg`.
 
+## Releases and Updates
+
+The app updates itself from a signed feed hosted on the home server, next to the Oxford releases.
+
+- Feed: `https://r5orr.taildb852b.ts.net/metronome/appcast.json` (override with the `updateFeedURL` default).
+- Each release is a DMG plus an `appcast.json` entry holding version, build, size, SHA-256 and an Ed25519 signature of the DMG bytes.
+- The public key is embedded in `Sources/RMetronomeApp/UpdateManager.swift`. The private key lives only in the login Keychain (`scripts/update_key.sh`). Back it up: without it, existing installs cannot be updated.
+- The updater verifies the signature, checks the bundle id and version inside the DMG, swaps the bundle, keeps the previous copy in `~/Library/Caches/com.randan.r-metronome/previous` and relaunches.
+
+Publish a release:
+
+```bash
+scripts/publish.sh "What changed in this release"
+```
+
+The version is `0.1.<git commit count>` unless `RMETRONOME_VERSION` is set. Use `RMETRONOME_PUBLISH_DRY_RUN=1` to build and sign into `dist/` without uploading.
+
+Test an install against a local feed: run the app binary with `--update-now`. It checks, installs and relaunches without any UI, and logs to stderr.
+
 ## Timing Contract
 
 ```swift

@@ -58,10 +58,25 @@ final class MetronomeViewModel: ObservableObject {
         selectedLanguage.locale
     }
 
+    let updater = UpdateManager()
+
+    var playlists: [Playlist] = []
+    var activePlaylistID: UUID?
+    var activeSongID: UUID?
+
+    var activePlaylist: Playlist? {
+        playlists.first { $0.id == activePlaylistID }
+    }
+
+    var activeSong: Song? {
+        activePlaylist?.songs.first { $0.id == activeSongID }
+    }
+
     private let transport = MetronomeTransport()
     private var tapTimes: [Date] = []
     private let settingsKey = "r-metronome.settings.v1"
     private let savedSettingsKey = "r-metronome.saved-settings.v1"
+    private let playlistsKey = "r-metronome.playlists.v1"
 
     private static let factorySettings = AppSettings(
         bpm: 120,
@@ -102,6 +117,7 @@ final class MetronomeViewModel: ObservableObject {
 
     init() {
         loadSettings()
+        loadPlaylists()
         L.use(selectedLanguage)
         status = L.ready
     }
@@ -345,6 +361,156 @@ final class MetronomeViewModel: ObservableObject {
         status = L.factorySettingsRestored
     }
 
+    @discardableResult
+    func createPlaylist(name: String) -> Playlist {
+        let playlist = Playlist(name: name)
+        playlists.append(playlist)
+        savePlaylists()
+        return playlist
+    }
+
+    func renamePlaylist(_ playlist: Playlist, to name: String) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        playlists[index].name = name
+        savePlaylists()
+    }
+
+    func duplicatePlaylist(_ playlist: Playlist) {
+        var copy = playlist
+        copy.id = UUID()
+        copy.name = L.duplicatedName(playlist.name)
+        copy.songs = playlist.songs.map { song in
+            var duplicatedSong = song
+            duplicatedSong.id = UUID()
+            return duplicatedSong
+        }
+        if let index = playlists.firstIndex(where: { $0.id == playlist.id }) {
+            playlists.insert(copy, at: index + 1)
+        } else {
+            playlists.append(copy)
+        }
+        savePlaylists()
+    }
+
+    func deletePlaylist(_ playlist: Playlist) {
+        if activePlaylistID == playlist.id {
+            exitPlaylistMode()
+        }
+        playlists.removeAll { $0.id == playlist.id }
+        savePlaylists()
+    }
+
+    func addCurrentSettingsAsSong(to playlistID: UUID, name: String) throws {
+        guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        let session = MetronomeSession(state: try makeState(isPlaying: false))
+        playlists[index].songs.append(Song(name: name, session: session))
+        savePlaylists()
+    }
+
+    func updateSongFromCurrentSettings(_ song: Song, in playlistID: UUID) throws {
+        guard
+            let playlistIndex = playlists.firstIndex(where: { $0.id == playlistID }),
+            let songIndex = playlists[playlistIndex].songs.firstIndex(where: { $0.id == song.id })
+        else { return }
+        playlists[playlistIndex].songs[songIndex].session = MetronomeSession(state: try makeState(isPlaying: false))
+        savePlaylists()
+    }
+
+    func renameSong(_ song: Song, in playlistID: UUID, to name: String) {
+        guard
+            let playlistIndex = playlists.firstIndex(where: { $0.id == playlistID }),
+            let songIndex = playlists[playlistIndex].songs.firstIndex(where: { $0.id == song.id })
+        else { return }
+        playlists[playlistIndex].songs[songIndex].name = name
+        savePlaylists()
+    }
+
+    func duplicateSong(_ song: Song, in playlistID: UUID) {
+        guard
+            let playlistIndex = playlists.firstIndex(where: { $0.id == playlistID }),
+            let songIndex = playlists[playlistIndex].songs.firstIndex(where: { $0.id == song.id })
+        else { return }
+        var duplicatedSong = song
+        duplicatedSong.id = UUID()
+        duplicatedSong.name = L.duplicatedName(song.name)
+        playlists[playlistIndex].songs.insert(duplicatedSong, at: songIndex + 1)
+        savePlaylists()
+    }
+
+    func deleteSong(_ song: Song, in playlistID: UUID) {
+        guard let playlistIndex = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        if activePlaylistID == playlistID, activeSongID == song.id {
+            exitPlaylistMode()
+        }
+        playlists[playlistIndex].songs.removeAll { $0.id == song.id }
+        savePlaylists()
+    }
+
+    func moveSongs(in playlistID: UUID, fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        guard let playlistIndex = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        playlists[playlistIndex].songs.move(fromOffsets: offsets, toOffset: destination)
+        savePlaylists()
+    }
+
+    func loadSong(_ song: Song) {
+        applyState(song.session.state)
+    }
+
+    func playSong(_ song: Song, in playlist: Playlist) {
+        activePlaylistID = playlist.id
+        activeSongID = song.id
+        loadSong(song)
+        start()
+    }
+
+    func runPlaylist(_ playlist: Playlist) {
+        guard let firstSong = playlist.songs.first else { return }
+        playSong(firstSong, in: playlist)
+    }
+
+    var canGoToPreviousSong: Bool {
+        guard let playlist = activePlaylist, let currentID = activeSongID,
+              let index = playlist.songs.firstIndex(where: { $0.id == currentID }) else { return false }
+        return index > 0
+    }
+
+    var canGoToNextSong: Bool {
+        guard let playlist = activePlaylist, let currentID = activeSongID,
+              let index = playlist.songs.firstIndex(where: { $0.id == currentID }) else { return false }
+        return index < playlist.songs.count - 1
+    }
+
+    func nextSong() {
+        advance(by: 1)
+    }
+
+    func previousSong() {
+        advance(by: -1)
+    }
+
+    func exitPlaylistMode() {
+        activePlaylistID = nil
+        activeSongID = nil
+    }
+
+    private func advance(by offset: Int) {
+        guard
+            let playlist = activePlaylist,
+            let currentID = activeSongID,
+            let index = playlist.songs.firstIndex(where: { $0.id == currentID }),
+            playlist.songs.indices.contains(index + offset)
+        else { return }
+
+        let song = playlist.songs[index + offset]
+        activeSongID = song.id
+        loadSong(song)
+        if isPlaying {
+            applyChangedTiming()
+        } else {
+            saveSettings()
+        }
+    }
+
     private func applyChangedOutput() {
         saveSettings()
         guard isPlaying else { return }
@@ -410,6 +576,19 @@ final class MetronomeViewModel: ObservableObject {
 
     private func saveSettings() {
         saveCurrentSettings(to: settingsKey)
+    }
+
+    private func loadPlaylists() {
+        guard
+            let data = UserDefaults.standard.data(forKey: playlistsKey),
+            let decoded = try? JSONDecoder().decode([Playlist].self, from: data)
+        else { return }
+        playlists = decoded
+    }
+
+    private func savePlaylists() {
+        guard let data = try? JSONEncoder().encode(playlists) else { return }
+        UserDefaults.standard.set(data, forKey: playlistsKey)
     }
 
     private func saveCurrentSettings(to key: String) {
@@ -535,6 +714,52 @@ final class MetronomeViewModel: ObservableObject {
             outputSelection: effectiveOutputSelection,
             isPlaying: isPlaying
         )
+    }
+
+    private func applyState(_ state: MetronomeState) {
+        bpm = state.bpm
+        beatUnit = state.timeSignature.beatUnit
+        beatsPerMeasure = state.pattern.beats.count
+
+        if !state.pattern.grouping.isEmpty {
+            groupingText = state.pattern.grouping.map(String.init).joined(separator: "+")
+            patternText = ""
+        } else if state.pattern == RMetronomeCore.Pattern.regular(beatsPerMeasure: state.pattern.beats.count) {
+            groupingText = ""
+            patternText = ""
+        } else {
+            groupingText = ""
+            patternText = state.pattern.beatGridString
+        }
+
+        subdivision = state.subdivision
+        muteEveryOtherMeasure = state.muteTrainer != nil
+
+        tempoRampEnabled = state.tempoRamp != nil
+        if let tempoRamp = state.tempoRamp {
+            rampStep = tempoRamp.bpmStep
+            rampEveryMeasures = tempoRamp.everyMeasures
+            rampMaximumBPM = tempoRamp.maximumBPM ?? rampMaximumBPM
+        }
+
+        polyrhythmEnabled = state.polyrhythm != nil
+        if let polyrhythm = state.polyrhythm {
+            polyrhythmBeats = polyrhythm.pattern.beats.count
+        }
+
+        accentGain = Double(state.layerGains.accent)
+        normalGain = Double(state.layerGains.normal)
+        subdivisionGain = Double(state.layerGains.subdivision)
+        polyrhythmGain = Double(state.layerGains.polyrhythm)
+        accentSound = state.layerSounds.accent
+        normalSound = state.layerSounds.normal
+        subdivisionSound = state.layerSounds.subdivision
+        polyrhythmSound = state.layerSounds.polyrhythm
+
+        selectedOutputDeviceID = state.outputSelection.deviceID
+        selectedChannelPair = state.outputSelection.channelPair
+
+        saveSettings()
     }
 
     private func refreshLocalizedStatus() {

@@ -13,6 +13,7 @@ struct MetronomeView: View {
         case practice
         case mixer
         case output
+        case playlists
     }
 
     private enum ActiveScreen {
@@ -48,6 +49,7 @@ struct MetronomeView: View {
         .modifier(AppThemeModifier(theme: viewModel.selectedTheme))
         .onAppear {
             viewModel.refreshDevices()
+            viewModel.updater.startAutomaticChecks()
             DispatchQueue.main.async { clearFocus() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
@@ -64,11 +66,55 @@ struct MetronomeView: View {
 
             Spacer()
 
+            if let activePlaylist = viewModel.activePlaylist, let activeSong = viewModel.activeSong {
+                nowPlayingCluster(playlist: activePlaylist, song: activeSong)
+            }
+
             statusPill
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    private func nowPlayingCluster(playlist: Playlist, song: Song) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                viewModel.previousSong()
+            } label: {
+                Image(systemName: "chevron.left")
+            }
+            .buttonStyle(.plain)
+            .disabled(!viewModel.canGoToPreviousSong)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(song.name)
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                Text(playlist.name)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: 130, alignment: .leading)
+
+            Button {
+                viewModel.nextSong()
+            } label: {
+                Image(systemName: "chevron.right")
+            }
+            .buttonStyle(.plain)
+            .disabled(!viewModel.canGoToNextSong)
+
+            Button {
+                viewModel.exitPlaylistMode()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(L.exitPlaylist)
+        }
     }
 
     private var statusPill: some View {
@@ -354,6 +400,12 @@ struct MetronomeView: View {
         }
     }
 
+    private var playlistsPanel: some View {
+        tabPanel {
+            PlaylistsPanel(viewModel: viewModel)
+        }
+    }
+
     private var transportBar: some View {
         HStack(spacing: 12) {
             Button {
@@ -386,6 +438,15 @@ struct MetronomeView: View {
                     .font(.title2)
             }
             .buttonStyle(.plain)
+            .overlay(alignment: .topTrailing) {
+                if let update = viewModel.updater.availableUpdate {
+                    Circle()
+                        .fill(Color.appAccent)
+                        .frame(width: 9, height: 9)
+                        .offset(x: 3, y: -3)
+                        .help(L.updateAvailable(update.version))
+                }
+            }
             .help(L.settings)
         }
         .padding(.horizontal, 20)
@@ -526,6 +587,8 @@ struct MetronomeView: View {
                     }
                     .padding(.top, 10)
 
+                    updatesSection
+
                     HStack(spacing: 12) {
                         Button(L.saveSettings) {
                             viewModel.saveCurrentSettingsAsResetPoint()
@@ -560,6 +623,76 @@ struct MetronomeView: View {
         .onChange(of: viewModel.showOutputSection) { _, _ in viewModel.applySectionVisibilityChange() }
     }
 
+    private var updatesSection: some View {
+        let updater = viewModel.updater
+
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(L.updates, collapsible: nil, isExpanded: true)
+
+            controlRow(L.autoCheck) {
+                PopupSelector(
+                    selection: Binding(get: { updater.frequency }, set: { updater.frequency = $0 }),
+                    options: UpdateFrequency.allCases,
+                    title: \.title
+                ) { title in
+                    Text(title)
+                }
+            }
+
+            HStack(spacing: 12) {
+                if let update = updater.availableUpdate {
+                    Button(L.installAndRestart) {
+                        Task { await updater.install() }
+                    }
+                    .buttonStyle(PrimaryTransportButtonStyle())
+                    .help(L.updateAvailable(update.version))
+                } else {
+                    Button(L.checkForUpdates) {
+                        Task { await updater.check() }
+                    }
+                    .disabled(updater.isBusy || !UpdateManager.isBundled)
+                }
+
+                if updater.isBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+            .padding(.leading, 131)
+
+            if let text = updateStatusText(updater) {
+                Text(text)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 131)
+            }
+        }
+        .padding(.top, 10)
+    }
+
+    private func updateStatusText(_ updater: UpdateManager) -> String? {
+        if !UpdateManager.isBundled {
+            return L.updateNotBundled
+        }
+        switch updater.status {
+        case .idle:
+            return nil
+        case .checking:
+            return L.checkingForUpdates
+        case .upToDate:
+            return L.upToDate
+        case let .available(cast):
+            let headline = L.updateAvailable(cast.version)
+            guard let notes = cast.notes, !notes.isEmpty else { return headline }
+            return "\(headline)\n\(notes)"
+        case .installing:
+            return L.installingUpdate
+        case let .failed(error):
+            return error.message
+        }
+    }
+
     private var lowerSectionTabs: some View {
         VStack(spacing: 10) {
             Picker("", selection: lowerSectionBinding) {
@@ -592,6 +725,7 @@ struct MetronomeView: View {
         if viewModel.showOutputSection {
             sections.append(.output)
         }
+        sections.append(.playlists)
 
         return sections
     }
@@ -617,6 +751,8 @@ struct MetronomeView: View {
             mixerPanel
         case .output:
             outputPanel
+        case .playlists:
+            playlistsPanel
         }
     }
 
@@ -630,6 +766,8 @@ struct MetronomeView: View {
             L.mixer
         case .output:
             L.output
+        case .playlists:
+            L.playlists
         }
     }
 
@@ -848,7 +986,7 @@ struct MetronomeView: View {
     private var footerHeight: CGFloat { 74 }
     private var tempoHeight: CGFloat { 190 }
     private var pendulumHeight: CGFloat { indicatorHeight + 98 }
-    private var settingsContentHeight: CGFloat { 407 }
+    private var settingsContentHeight: CGFloat { 580 }
     private var versionFooterHeight: CGFloat { 42 }
     private var sectionTabsHeight: CGFloat { 38 }
 
@@ -862,6 +1000,8 @@ struct MetronomeView: View {
             190
         case .output:
             300
+        case .playlists:
+            280
         }
     }
 }
