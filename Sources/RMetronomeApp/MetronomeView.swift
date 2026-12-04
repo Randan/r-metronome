@@ -25,6 +25,12 @@ struct MetronomeView: View {
     @State private var activeSection: CollapsibleSection? = .pattern
     @State private var activeScreen: ActiveScreen = .main
     @FocusState private var focusedField: FocusedField?
+    // Measured natural heights; the window limits are derived from them so the
+    // gaps stay identical in every tab.
+    @State private var headerMeasuredHeight: CGFloat = 62
+    @State private var tempoMeasuredHeight: CGFloat = 229
+    @State private var footerMeasuredHeight: CGFloat = 74
+    @State private var scrollContentMeasuredHeight: CGFloat = 400
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,8 +40,9 @@ struct MetronomeView: View {
                 settingsScreen
             }
         }
-        .frame(width: 640, height: windowHeight, alignment: .top)
-        .fixedSize(horizontal: true, vertical: true)
+        .frame(width: 640)
+        .frame(minHeight: minWindowHeight, idealHeight: windowHeight, maxHeight: windowHeight, alignment: .top)
+        .background(WindowContentSizer(height: windowHeight))
         .background(
             KeyboardAndFocusMonitor(
                 hasTextFocus: { focusedField != nil },
@@ -449,9 +456,7 @@ struct MetronomeView: View {
             }
             .help(L.settings)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 22)
+        .padding(20)
         .background(Color(nsColor: .controlBackgroundColor))
     }
 
@@ -485,32 +490,37 @@ struct MetronomeView: View {
     private func mainScreen() -> some View {
         VStack(spacing: 0) {
             header
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerMeasuredHeight = $0 }
 
-            VStack(spacing: 16) {
-                tempoPanel
-                if viewModel.showPendulumSection {
-                    pendulumPanel
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 16)
+            tempoPanel
+                .padding(.horizontal, 20)
+                .padding(.vertical, contentSpacing)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tempoMeasuredHeight = $0 }
 
-            Group {
-                if lowerSectionsHeight > 0 {
-                    lowerSectionTabs
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                } else {
-                    Spacer(minLength: 0)
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: 0) {
+                    if viewModel.showPendulumSection {
+                        pendulumPanel
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, contentSpacing)
+                    }
+
+                    if !visibleSections.isEmpty {
+                        lowerSectionTabs
+                            .padding(.horizontal, 20)
+                            .padding(.top, 20)
+                            .padding(.bottom, contentSpacing)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .top)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrollContentMeasuredHeight = $0 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            .frame(maxWidth: .infinity)
             .layoutPriority(1)
 
             transportBar
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerMeasuredHeight = $0 }
         }
-        .frame(height: mainWindowHeight, alignment: .top)
     }
 
     private var settingsScreen: some View {
@@ -947,6 +957,17 @@ struct MetronomeView: View {
         return 1024
     }
 
+    /// Smallest allowed window: header, tempo and footer. Everything between
+    /// them scrolls once the window is shorter than the full layout.
+    private var minWindowHeight: CGFloat {
+        switch activeScreen {
+        case .main:
+            min(mainWindowHeight, chromeHeight)
+        case .settings:
+            settingsWindowHeight
+        }
+    }
+
     private var windowHeight: CGFloat {
         switch activeScreen {
         case .main:
@@ -956,54 +977,24 @@ struct MetronomeView: View {
         }
     }
 
-    private var maxScrollableSectionsHeight: CGFloat {
-        let fixedHeight = headerHeight + tempoHeight + (viewModel.showPendulumSection ? pendulumHeight : 0) + footerHeight
-        return max(0, Self.maxWindowHeight - fixedHeight)
+    /// Header, tempo block and footer: the fixed part of the main screen.
+    private var chromeHeight: CGFloat {
+        headerMeasuredHeight + tempoMeasuredHeight + footerMeasuredHeight
     }
 
+    /// Everything visible at once, capped to the screen.
     private var mainWindowHeight: CGFloat {
-        let fixedHeight = headerHeight + tempoHeight + (viewModel.showPendulumSection ? pendulumHeight : 0) + footerHeight
-        let desiredHeight = fixedHeight + lowerSectionsHeight
-        return min(Self.maxWindowHeight, max(fixedHeight, desiredHeight))
+        min(Self.maxWindowHeight, chromeHeight + scrollContentMeasuredHeight)
     }
 
     private var settingsWindowHeight: CGFloat {
         min(Self.maxWindowHeight, headerHeight + settingsContentHeight + versionFooterHeight)
     }
 
-    private var lowerSectionsHeight: CGFloat {
-        guard !visibleSections.isEmpty else { return 0 }
-
-        let activePanelHeight = activeSection.map { section in
-            visibleSections.contains(section) ? sectionHeight(section) : 0
-        } ?? 0
-        let contentSpacing: CGFloat = activePanelHeight > 0 ? 10 : 0
-
-        return sectionTabsHeight + contentSpacing + activePanelHeight + 40
-    }
-
     private var headerHeight: CGFloat { 67 }
-    private var footerHeight: CGFloat { 74 }
-    private var tempoHeight: CGFloat { 190 }
-    private var pendulumHeight: CGFloat { indicatorHeight + 98 }
+    private var contentSpacing: CGFloat { 16 }
     private var settingsContentHeight: CGFloat { 580 }
     private var versionFooterHeight: CGFloat { 42 }
-    private var sectionTabsHeight: CGFloat { 38 }
-
-    private func sectionHeight(_ section: CollapsibleSection) -> CGFloat {
-        switch section {
-        case .pattern:
-            190
-        case .practice:
-            250
-        case .mixer:
-            190
-        case .output:
-            300
-        case .playlists:
-            280
-        }
-    }
 }
 
 #Preview {
