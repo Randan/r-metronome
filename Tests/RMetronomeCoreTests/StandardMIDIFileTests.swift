@@ -314,4 +314,27 @@ final class StandardMIDIFileTests: XCTestCase {
         guard case .single = result.content else { return XCTFail("expected a single tempo") }
         XCTAssertEqual(result.lengthBars, 3)
     }
+
+    func testParserSurvivesDamagedFiles() throws {
+        let valid = try StandardMIDIFile.export(
+            state: programState([phase(4, bars: 2, from: 100, to: 120), phase(3, bars: 2, from: 90)]),
+            bars: 4
+        )
+        var generator = SystemRandomNumberGenerator()
+
+        // Every truncation.
+        for length in 0..<valid.count {
+            _ = try? StandardMIDIFile.parse(valid.prefix(length))
+        }
+        // Random byte damage; whatever parses must also import without trapping.
+        for _ in 0..<1_000 {
+            var bytes = [UInt8](valid)
+            for _ in 0..<Int.random(in: 1...6, using: &generator) {
+                bytes[Int.random(in: 0..<bytes.count, using: &generator)] = UInt8.random(in: 0...255, using: &generator)
+            }
+            if let info = try? StandardMIDIFile.parse(Data(bytes)) {
+                _ = MIDIImport.result(from: info)
+            }
+        }
+    }
 }

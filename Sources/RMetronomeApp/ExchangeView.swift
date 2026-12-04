@@ -28,8 +28,14 @@ struct ExchangePanel: View {
         String(format: "%.2f", seconds) + " " + L.seconds.lowercased()
     }
 
+    /// Without a program the length is capped at an hour (a 24-bit stereo WAV
+    /// of that is about 1 GB).
+    private static let maximumSeconds = 3_600.0
+
     private var maximumBars: Int {
-        state.flatMap(ExportLength.maximumBars(for:)) ?? 9_999
+        guard let state else { return 1 }
+        if let programBars = ExportLength.maximumBars(for: state) { return programBars }
+        return ExportLength.bars(forSeconds: Self.maximumSeconds, state: state)
     }
 
     var body: some View {

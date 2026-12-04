@@ -174,6 +174,8 @@ final class MetronomeViewModel: ObservableObject {
         do {
             transport.update(state: try makeState(isPlaying: true))
             status = L.playingBPM(Int(bpm))
+            // Phases switched on during playback still need their auto-stop.
+            if programWatch == nil { watchProgramEnd() }
         } catch {
             status = L.patternError(error.localizedDescription)
         }
@@ -811,6 +813,7 @@ final class MetronomeViewModel: ObservableObject {
         if let program = state.phaseProgram, !program.isEmpty {
             phases = program.phases
             phasesEnabled = true
+            showPhasesSection = true
         } else {
             phasesEnabled = false
         }
