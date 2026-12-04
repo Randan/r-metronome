@@ -460,31 +460,66 @@ public enum MIDIImport {
         }
         if !off.isEmpty { warnings.append(.changesMovedToBarLines(count: off.count)) }
 
-        var phases: [TempoPhase] = []
-        var runStart = 0
-        for index in 1...bars.count {
-            let isBoundary = index == bars.count
-                || bars[index].signature.numerator != bars[runStart].signature.numerator
-                || bars[index].signature.denominator != bars[runStart].signature.denominator
-                || barTempos[index] != barTempos[runStart]
-            guard isBoundary else { continue }
+        // Tempo at the start of every bar. A run of three or more bars whose
+        // start tempos change by the same step is a linear phase (that is how
+        // the exporter writes one: a tempo event on every beat).
+        let barBPM = bars.indices.map { beatBPM(barTempos[$0], denominator: bars[$0].signature.denominator) }
+        // Exactly at the bar line (the values above look half a bar ahead so
+        // that changes snap to the nearest bar line, which skews a ramp).
+        let exactBPM = bars.indices.map { index -> Double in
+            let micro = tempos.last { $0.tick <= bars[index].start }?.microsecondsPerQuarter ?? defaultMicroseconds
+            return beatBPM(micro, denominator: bars[index].signature.denominator)
+        }
+        func sameMeter(_ a: Int, _ b: Int) -> Bool {
+            bars[a].signature.numerator == bars[b].signature.numerator
+                && bars[a].signature.denominator == bars[b].signature.denominator
+        }
+        let stepTolerance = 0.02
 
-            let signature = bars[runStart].signature
-            phases.append(
-                TempoPhase(
-                    timeSignature: TimeSignature(beatsPerMeasure: signature.numerator, beatUnit: signature.denominator),
-                    bars: index - runStart,
-                    startBPM: beatBPM(barTempos[runStart], denominator: signature.denominator)
-                )
-            )
-            runStart = index
+        var phases: [TempoPhase] = []
+        var index = 0
+        while index < bars.count {
+            let signature = bars[index].signature
+            let timeSignature = TimeSignature(beatsPerMeasure: signature.numerator, beatUnit: signature.denominator)
+
+            var constantEnd = index + 1
+            while constantEnd < bars.count, sameMeter(constantEnd, index), barTempos[constantEnd] == barTempos[index] {
+                constantEnd += 1
+            }
+
+            if constantEnd == index + 1, index + 2 < bars.count, sameMeter(index + 1, index), sameMeter(index + 2, index) {
+                let step = exactBPM[index + 1] - exactBPM[index]
+                if abs(step) > stepTolerance, abs((exactBPM[index + 2] - exactBPM[index + 1]) - step) <= stepTolerance {
+                    var last = index + 2
+                    while last + 1 < bars.count, sameMeter(last + 1, index),
+                          abs((exactBPM[last + 1] - exactBPM[last]) - step) <= stepTolerance {
+                        last += 1
+                    }
+                    let end = min(max(exactBPM[last] + step, bpmRange.lowerBound), bpmRange.upperBound)
+                    phases.append(TempoPhase(
+                        timeSignature: timeSignature,
+                        bars: last - index + 1,
+                        startBPM: exactBPM[index],
+                        endBPM: end
+                    ))
+                    index = last + 1
+                    continue
+                }
+            }
+
+            phases.append(TempoPhase(
+                timeSignature: timeSignature,
+                bars: constantEnd - index,
+                startBPM: barBPM[index]
+            ))
+            index = constantEnd
         }
 
         if phases.count > maximumPhases {
             warnings.append(.tooManyTempoChanges(count: phases.count))
             return single()
         }
-        if phases.count <= 1, let only = phases.first {
+        if phases.count <= 1, let only = phases.first, !only.isLinear {
             if let clamped { warnings.append(.bpmClamped(original: clamped.original, applied: clamped.applied)) }
             return MIDIImportResult(
                 content: .single(bpm: only.startBPM, timeSignature: only.timeSignature),

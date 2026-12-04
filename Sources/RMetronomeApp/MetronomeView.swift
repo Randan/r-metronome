@@ -151,7 +151,7 @@ struct MetronomeView: View {
                                 .monospacedDigit()
                                 .frame(minWidth: 142, alignment: .leading)
 
-                            if viewModel.tempoRampEnabled {
+                            if rampIsActive {
                                 Text(L.practiceBPM(Int(timing.bpm.rounded())))
                                     .font(.callout.weight(.medium))
                                     .foregroundStyle(.secondary)
@@ -290,6 +290,24 @@ struct MetronomeView: View {
         }
     }
 
+    /// Phases take over the tempo, so Ramp is shown off and locked while they are on.
+    private var rampBlockedByPhases: Bool {
+        viewModel.activePhaseProgram != nil
+    }
+
+    private var rampIsActive: Bool {
+        viewModel.tempoRampEnabled && !rampBlockedByPhases
+    }
+
+    private var rampToggleBinding: Binding<Bool> {
+        Binding {
+            rampIsActive
+        } set: { newValue in
+            viewModel.tempoRampEnabled = newValue
+            viewModel.applyChangedTiming()
+        }
+    }
+
     private var practicePanel: some View {
         tabPanel {
             VStack(spacing: 12) {
@@ -301,10 +319,18 @@ struct MetronomeView: View {
                 }
 
                 controlRow(L.ramp) {
-                    Toggle("", isOn: $viewModel.tempoRampEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .onChange(of: viewModel.tempoRampEnabled) { _, _ in viewModel.applyChangedTiming() }
+                    HStack(spacing: 12) {
+                        Toggle("", isOn: rampToggleBinding)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .disabled(rampBlockedByPhases)
+
+                        if rampBlockedByPhases {
+                            Text(L.rampInactiveWithPhases)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
                 HStack(spacing: 14) {
@@ -313,16 +339,8 @@ struct MetronomeView: View {
                     smallStepper(L.max, value: $viewModel.rampMaximumBPM, range: 20...300)
                 }
                 .padding(.leading, 116)
-                .disabled(!viewModel.tempoRampEnabled)
-                .foregroundStyle(viewModel.tempoRampEnabled ? .primary : .secondary)
-
-                if viewModel.activePhaseProgram != nil, viewModel.tempoRampEnabled {
-                    Text(L.rampInactiveWithPhases)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 116)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                .disabled(!rampIsActive)
+                .foregroundStyle(rampIsActive ? .primary : .secondary)
 
                 controlRow(L.polyrhythm) {
                     Toggle("", isOn: $viewModel.polyrhythmEnabled)

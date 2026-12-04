@@ -123,7 +123,7 @@ final class MetronomeViewModel: ObservableObject {
     )
 
     static let defaultPhases = [
-        TempoPhase(timeSignature: TimeSignature(beatsPerMeasure: 4, beatUnit: 4), bars: 8, startBPM: 100, endBPM: 120)
+        TempoPhase(timeSignature: TimeSignature(beatsPerMeasure: 4, beatUnit: 4), bars: 8, startBPM: 120)
     ]
 
     init() {

@@ -153,20 +153,31 @@ struct PhasesPanel: View {
     }
 
     private func rowMenu(index: Int, id: UUID) -> some View {
-        Menu {
-            Button(L.moveUp) { viewModel.movePhase(id, by: -1) }
+        HStack(spacing: 2) {
+            iconButton("chevron.up", help: L.moveUp) { viewModel.movePhase(id, by: -1) }
                 .disabled(index == 0)
-            Button(L.moveDown) { viewModel.movePhase(id, by: 1) }
+            iconButton("plus.square.on.square", help: L.duplicate) { viewModel.duplicatePhase(id) }
+            iconButton("trash", help: L.delete, tint: .red) { viewModel.deletePhase(id) }
+            iconButton("chevron.down", help: L.moveDown) { viewModel.movePhase(id, by: 1) }
                 .disabled(index == viewModel.phases.count - 1)
-            Button(L.duplicate) { viewModel.duplicatePhase(id) }
-            Divider()
-            Button(L.delete, role: .destructive) { viewModel.deletePhase(id) }
-        } label: {
-            Image(systemName: "ellipsis.circle")
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .frame(width: 24)
+    }
+
+    private func iconButton(
+        _ systemImage: String,
+        help: String,
+        tint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(tint ?? .secondary)
+        .help(help)
     }
 
     // MARK: - Bindings

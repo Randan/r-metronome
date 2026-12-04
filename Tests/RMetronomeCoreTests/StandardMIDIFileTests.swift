@@ -249,7 +249,7 @@ final class StandardMIDIFileTests: XCTestCase {
     func testTooManyTempoChangesFallBackToTheFirstTempo() throws {
         var track = tempoEvent(delta: 0, microseconds: 500_000)
         for bar in 1...70 {
-            track += tempoEvent(delta: 1_920, microseconds: 500_000 + bar * 1_000)
+            track += tempoEvent(delta: 1_920, microseconds: bar.isMultiple(of: 2) ? 500_000 : 600_000)
         }
         track += endOfTrack(delta: 1_920)
         let result = MIDIImport.result(from: try StandardMIDIFile.parse(smf(tracks: [track])))
@@ -277,5 +277,33 @@ final class StandardMIDIFileTests: XCTestCase {
             XCTAssertEqual(imported.startBPM, expected.startBPM, accuracy: 0.001)
         }
         XCTAssertTrue(result.warnings.isEmpty)
+    }
+
+    func testExportedLinearPhaseImportsBackAsOneLinearPhase() throws {
+        let original = [phase(4, bars: 8, from: 100, to: 110)]
+        let data = try StandardMIDIFile.export(state: programState(original), bars: 8)
+        let result = MIDIImport.result(from: try StandardMIDIFile.parse(data))
+
+        guard case let .program(program) = result.content else { return XCTFail("expected a program") }
+        XCTAssertEqual(program.phases.count, 1)
+        XCTAssertEqual(program.phases[0].bars, 8)
+        XCTAssertEqual(program.phases[0].startBPM, 100, accuracy: 0.001)
+        XCTAssertEqual(program.phases[0].endBPM, 110, accuracy: 0.001)
+    }
+
+    func testLinearPhaseBetweenConstantPhasesRoundTrips() throws {
+        let original = [
+            phase(4, bars: 2, from: 90),
+            phase(4, bars: 6, from: 100, to: 130),
+            phase(3, bars: 2, from: 120)
+        ]
+        let data = try StandardMIDIFile.export(state: programState(original), bars: 10)
+        let result = MIDIImport.result(from: try StandardMIDIFile.parse(data))
+
+        guard case let .program(program) = result.content else { return XCTFail("expected a program") }
+        XCTAssertEqual(program.phases.map(\.bars), [2, 6, 2])
+        XCTAssertEqual(program.phases.map(\.isLinear), [false, true, false])
+        XCTAssertEqual(program.phases[1].startBPM, 100, accuracy: 0.001)
+        XCTAssertEqual(program.phases[1].endBPM, 130, accuracy: 0.001)
     }
 }
