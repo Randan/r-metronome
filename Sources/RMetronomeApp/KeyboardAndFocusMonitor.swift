@@ -69,7 +69,10 @@ struct KeyboardAndFocusMonitor: NSViewRepresentable {
 
         /// Any text field being edited (including ones outside the view's own focus state).
         private func isEditingText(in window: NSWindow?) -> Bool {
-            (window ?? NSApp.keyWindow)?.firstResponder is NSText
+            // Key events are always delivered on the main thread.
+            MainActor.assumeIsolated {
+                (window ?? NSApp.keyWindow)?.firstResponder is NSText
+            }
         }
 
         private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
