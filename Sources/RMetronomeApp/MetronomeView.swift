@@ -11,9 +11,11 @@ struct MetronomeView: View {
     private enum CollapsibleSection: Hashable {
         case pattern
         case practice
+        case phases
         case mixer
         case output
         case playlists
+        case exchange
     }
 
     private enum ActiveScreen {
@@ -314,6 +316,14 @@ struct MetronomeView: View {
                 .disabled(!viewModel.tempoRampEnabled)
                 .foregroundStyle(viewModel.tempoRampEnabled ? .primary : .secondary)
 
+                if viewModel.activePhaseProgram != nil, viewModel.tempoRampEnabled {
+                    Text(L.rampInactiveWithPhases)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 116)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 controlRow(L.polyrhythm) {
                     Toggle("", isOn: $viewModel.polyrhythmEnabled)
                         .labelsHidden()
@@ -405,6 +415,18 @@ struct MetronomeView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var phasesPanel: some View {
+        tabPanel {
+            PhasesPanel(viewModel: viewModel)
+        }
+    }
+
+    private var exchangePanel: some View {
+        tabPanel {
+            ExchangePanel(viewModel: viewModel)
         }
     }
 
@@ -585,6 +607,11 @@ struct MetronomeView: View {
                                 .labelsHidden()
                                 .toggleStyle(.switch)
                         }
+                        controlRow(L.phases) {
+                            Toggle("", isOn: $viewModel.showPhasesSection)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
                         controlRow(L.mixer) {
                             Toggle("", isOn: $viewModel.showMixerSection)
                                 .labelsHidden()
@@ -630,6 +657,7 @@ struct MetronomeView: View {
         .onChange(of: viewModel.showPendulumSection) { _, _ in viewModel.applySectionVisibilityChange() }
         .onChange(of: viewModel.showPatternSection) { _, _ in viewModel.applySectionVisibilityChange() }
         .onChange(of: viewModel.showPracticeSection) { _, _ in viewModel.applySectionVisibilityChange() }
+        .onChange(of: viewModel.showPhasesSection) { _, _ in viewModel.applySectionVisibilityChange() }
         .onChange(of: viewModel.showMixerSection) { _, _ in viewModel.applySectionVisibilityChange() }
         .onChange(of: viewModel.showOutputSection) { _, _ in viewModel.applySectionVisibilityChange() }
     }
@@ -730,6 +758,9 @@ struct MetronomeView: View {
         if viewModel.showPracticeSection {
             sections.append(.practice)
         }
+        if viewModel.showPhasesSection {
+            sections.append(.phases)
+        }
         if viewModel.showMixerSection {
             sections.append(.mixer)
         }
@@ -737,6 +768,7 @@ struct MetronomeView: View {
             sections.append(.output)
         }
         sections.append(.playlists)
+        sections.append(.exchange)
 
         return sections
     }
@@ -758,12 +790,16 @@ struct MetronomeView: View {
             patternPanel
         case .practice:
             practicePanel
+        case .phases:
+            phasesPanel
         case .mixer:
             mixerPanel
         case .output:
             outputPanel
         case .playlists:
             playlistsPanel
+        case .exchange:
+            exchangePanel
         }
     }
 
@@ -773,12 +809,16 @@ struct MetronomeView: View {
             L.pattern
         case .practice:
             L.practice
+        case .phases:
+            L.phases
         case .mixer:
             L.mixer
         case .output:
             L.output
         case .playlists:
             L.playlists
+        case .exchange:
+            L.importExport
         }
     }
 
@@ -994,7 +1034,7 @@ struct MetronomeView: View {
 
     private var headerHeight: CGFloat { 67 }
     private var contentSpacing: CGFloat { 16 }
-    private var settingsContentHeight: CGFloat { 580 }
+    private var settingsContentHeight: CGFloat { 545 }
     private var versionFooterHeight: CGFloat { 42 }
 }
 

@@ -38,6 +38,9 @@ struct AppSettings: Codable {
     var showPracticeSection: Bool?
     var showMixerSection: Bool?
     var showOutputSection: Bool?
+    var phasesEnabled: Bool?
+    var phases: [TempoPhase]?
+    var showPhasesSection: Bool?
 }
 
 enum AppTheme: String, Codable, CaseIterable, Identifiable {

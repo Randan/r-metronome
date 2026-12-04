@@ -40,6 +40,9 @@ final class MetronomeViewModel: ObservableObject {
     var showPracticeSection = true
     var showMixerSection = true
     var showOutputSection = true
+    var showPhasesSection = true
+    var phasesEnabled = false
+    var phases: [TempoPhase] = MetronomeViewModel.defaultPhases
     var selectedTheme: AppTheme = .system {
         didSet {
             saveSettings()
@@ -73,6 +76,7 @@ final class MetronomeViewModel: ObservableObject {
     }
 
     private let transport = MetronomeTransport()
+    private var programWatch: Task<Void, Never>?
     private var tapTimes: [Date] = []
     private let settingsKey = "r-metronome.settings.v1"
     private let savedSettingsKey = "r-metronome.saved-settings.v1"
@@ -112,8 +116,15 @@ final class MetronomeViewModel: ObservableObject {
         showPatternSection: true,
         showPracticeSection: true,
         showMixerSection: true,
-        showOutputSection: true
+        showOutputSection: true,
+        phasesEnabled: false,
+        phases: MetronomeViewModel.defaultPhases,
+        showPhasesSection: true
     )
+
+    static let defaultPhases = [
+        TempoPhase(timeSignature: TimeSignature(beatsPerMeasure: 4, beatUnit: 4), bars: 8, startBPM: 100, endBPM: 120)
+    ]
 
     init() {
         loadSettings()
@@ -142,6 +153,7 @@ final class MetronomeViewModel: ObservableObject {
             try transport.start(state: try makeState(isPlaying: true))
             isPlaying = true
             status = L.playingBPM(Int(bpm))
+            watchProgramEnd()
         } catch {
             isPlaying = false
             status = L.audioError(error.localizedDescription)
@@ -149,6 +161,8 @@ final class MetronomeViewModel: ObservableObject {
     }
 
     func stop() {
+        programWatch?.cancel()
+        programWatch = nil
         transport.stop()
         isPlaying = false
         status = L.stopped
@@ -162,6 +176,29 @@ final class MetronomeViewModel: ObservableObject {
             status = L.playingBPM(Int(bpm))
         } catch {
             status = L.patternError(error.localizedDescription)
+        }
+    }
+
+    /// Stops playback shortly after a phase program has played its last bar.
+    private func watchProgramEnd() {
+        programWatch?.cancel()
+        guard activePhaseProgram != nil else { return }
+
+        programWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, !Task.isCancelled, self.isPlaying else { return }
+                guard let program = self.activePhaseProgram else { continue }
+                let timing = self.currentPlaybackTiming()
+                guard timing.measurePosition >= Double(program.totalBars) else { continue }
+
+                // Let the last click ring out before stopping.
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled, self.isPlaying else { return }
+                self.stop()
+                self.status = L.programFinished
+                return
+            }
         }
     }
 
@@ -561,6 +598,9 @@ final class MetronomeViewModel: ObservableObject {
         showPracticeSection = settings.showPracticeSection ?? true
         showMixerSection = settings.showMixerSection ?? true
         showOutputSection = settings.showOutputSection ?? true
+        showPhasesSection = settings.showPhasesSection ?? true
+        phasesEnabled = settings.phasesEnabled ?? false
+        phases = settings.phases ?? Self.defaultPhases
         selectedTheme = settings.selectedTheme ?? .system
         selectedLanguage = settings.selectedLanguage ?? .system
 
@@ -645,7 +685,10 @@ final class MetronomeViewModel: ObservableObject {
             showPatternSection: showPatternSection,
             showPracticeSection: showPracticeSection,
             showMixerSection: showMixerSection,
-            showOutputSection: showOutputSection
+            showOutputSection: showOutputSection,
+            phasesEnabled: phasesEnabled,
+            phases: phases,
+            showPhasesSection: showPhasesSection
         )
     }
 
@@ -709,11 +752,17 @@ final class MetronomeViewModel: ObservableObject {
             muteTrainer: effectiveMuteTrainer,
             tempoRamp: effectiveTempoRamp,
             polyrhythm: effectivePolyrhythm,
+            phaseProgram: activePhaseProgram,
             layerGains: effectiveLayerGains,
             layerSounds: effectiveLayerSounds,
             outputSelection: effectiveOutputSelection,
             isPlaying: isPlaying
         )
+    }
+
+    /// The state that playback would use right now, for exporting.
+    func exportState() -> MetronomeState? {
+        try? makeState(isPlaying: true)
     }
 
     private func applyState(_ state: MetronomeState) {
@@ -758,6 +807,13 @@ final class MetronomeViewModel: ObservableObject {
 
         selectedOutputDeviceID = state.outputSelection.deviceID
         selectedChannelPair = state.outputSelection.channelPair
+
+        if let program = state.phaseProgram, !program.isEmpty {
+            phases = program.phases
+            phasesEnabled = true
+        } else {
+            phasesEnabled = false
+        }
 
         saveSettings()
     }

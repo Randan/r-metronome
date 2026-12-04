@@ -22,6 +22,15 @@ The core rule is that musical timing is calculated in audio sample frames, not b
 - `OutputRouting`: declares layer-to-channel-pair intent for multi-output routing.
 - `OutputDeviceManager`: reads CoreAudio output devices and channel counts.
 - `StateSnapshotStore`: double-buffer style state handoff for applying UI changes at musical boundaries.
+- `PhaseProgram`: an ordered list of phases (time signature, start/end BPM, bars). Equal BPMs give a constant tempo, different ones a linear change in one-beat steps. Playback stops after the last phase and the program overrides tempo, meter, pattern and Ramp.
+- `OfflineRenderer`: renders N whole bars with the same scheduler and click buffers to a 48 kHz / 24-bit stereo WAV (exact length, tail cut).
+- `StandardMIDIFile`: writes format 1 / 480 PPQ files (tempo map, time signatures, GM percussion clicks on channel 10) and reads tempo and meter back; several changes become phases.
+
+## Phases, Export and Import
+
+- **Phases** tab: build a program such as `4/4, 110 → 120 BPM, 8 bars`, then more phases after it. The tab sits between Practice and Mixer.
+- **Import/Export** tab: set the length in bars or seconds (the fields stay in sync; seconds round up to whole bars, and a phase program caps the length), then export WAV or MIDI, or import a `.mid` file (button or drag and drop).
+- MIDI tempo is per quarter note. The app's BPM counts beats of the time-signature denominator, so `quarterBPM = bpm * 4 / beatUnit` on export and the reverse on import (BPM is clamped to 20...300, at most 64 phases).
 
 ## Run
 

@@ -184,4 +184,44 @@ enum L {
     static var updateBadSignature: String { text("The downloaded update is not signed by the author. Nothing was installed.") }
     static func updateBadImage(_ why: String) -> String { text("The downloaded update could not be opened (%@). Nothing was installed.", why) }
     static func updateCannotInstall(_ why: String) -> String { text("The update could not be put in place (%@). The app was left as it was.", why) }
+    static var phases: String { text("Phases") }
+    static var usePhaseProgram: String { text("Use phase program") }
+    static var phasesHint: String { text("Phases play once in order, then playback stops. They override tempo, meter and pattern.") }
+    static var addPhase: String { text("Add Phase") }
+    static var noPhases: String { text("No phases yet") }
+    static func phaseNumber(_ number: Int) -> String { text("Phase %d", number) }
+    static var phaseBeats: String { text("Beats") }
+    static var bars: String { text("Bars") }
+    static var phaseStart: String { text("Start") }
+    static var phaseEnd: String { text("End") }
+    static var linear: String { text("Linear") }
+    static var moveUp: String { text("Move Up") }
+    static var moveDown: String { text("Move Down") }
+    static func phaseProgress(_ phase: Int, _ phases: Int, _ bar: Int, _ bars: Int) -> String { text("Phase %d of %d, bar %d of %d", phase, phases, bar, bars) }
+    static func programSummary(_ bars: Int, _ duration: String) -> String { text("%d bars, %@", bars, duration) }
+    static var programFinished: String { text("Program finished") }
+    static var rampInactiveWithPhases: String { text("Ramp is inactive while the phase program is on") }
+    static var importExport: String { text("Import/Export") }
+    static var exportLength: String { text("Length") }
+    static var seconds: String { text("Seconds") }
+    static var roundedUpToBars: String { text("Rounded up to whole bars") }
+    static var limitedByProgram: String { text("Limited by the phase program") }
+    static var exportWAV: String { text("Export WAV…") }
+    static var exportMIDI: String { text("Export MIDI…") }
+    static var importMIDI: String { text("Import MIDI…") }
+    static var dropMIDIHint: String { text("Drop a .mid file here to import its tempo and meter") }
+    static func savedFile(_ name: String) -> String { text("Saved %@", name) }
+    static func exportFailed(_ why: String) -> String { text("Export failed: %@", why) }
+    static func importedSingle(_ bpm: Int, _ beats: Int, _ unit: Int) -> String { text("Imported %d BPM, %d/%d", bpm, beats, unit) }
+    static func importedPhases(_ count: Int) -> String { text("Imported %d phases", count) }
+    static func importFailed(_ why: String) -> String { text("Import failed: %@", why) }
+    static var midiNotAFile: String { text("This is not a MIDI file") }
+    static var midiTruncated: String { text("The MIDI file is cut off") }
+    static var midiSMPTE: String { text("SMPTE timing is not supported") }
+    static func midiUnsupportedSignature(_ denominator: Int) -> String { text("Time signature with 1/%d is not supported", denominator) }
+    static var midiNoBars: String { text("The MIDI file has no bars") }
+    static var midiNoTempo: String { text("No tempo in the file, 120 BPM assumed") }
+    static func midiBPMClamped(_ original: Int, _ applied: Int) -> String { text("Tempo %d BPM is out of range, using %d", original, applied) }
+    static func midiMovedToBarLines(_ count: Int) -> String { text("%d changes were moved to the nearest bar line", count) }
+    static func midiTooManyChanges(_ count: Int) -> String { text("Too many tempo changes (%d), only the first tempo was used", count) }
 }

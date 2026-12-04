@@ -67,8 +67,13 @@ struct KeyboardAndFocusMonitor: NSViewRepresentable {
             handleKeyDown(event)
         }
 
+        /// Any text field being edited (including ones outside the view's own focus state).
+        private func isEditingText(in window: NSWindow?) -> Bool {
+            (window ?? NSApp.keyWindow)?.firstResponder is NSText
+        }
+
         private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-            guard !hasTextFocus() else { return event }
+            guard !hasTextFocus(), !isEditingText(in: event.window) else { return event }
 
             switch event.keyCode {
             case 49:
